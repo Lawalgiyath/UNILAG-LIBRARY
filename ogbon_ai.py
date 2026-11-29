@@ -774,18 +774,17 @@ def tool_search_unilag_website(query, limit=4):
             if cnt > 0:
                 score += min(12, cnt * 3)
         if score > 0:
-            # Extract focused snippet around best-matching token
-            pos = -1
-            for tok in tokens:
-                idx = tlc.find(tok)
-                if idx != -1:
-                    pos = idx
-                    break
-            start = max(0, pos - 160) if pos != -1 else 0
-            snippet = p['text'][start:start + 520].strip()
+            # Extract focused snippet around exact phrase or most specific (longest) matching token
+            pos = tlc.find(qlc)
+            if pos == -1:
+                best_toks = sorted([t for t in tokens if t in tlc], key=lambda w: (tlc.count(w), -len(w)))
+                if best_toks:
+                    pos = tlc.find(best_toks[0])
+            start = max(0, pos - 180) if pos != -1 else 0
+            snippet = p['text'][start:start + 680].strip()
             if start > 0:
                 snippet = '...' + snippet
-            if start + 520 < len(p['text']):
+            if start + 680 < len(p['text']):
                 snippet = snippet + '...'
             scored.append((score, {
                 'title': p['title'],
@@ -1245,7 +1244,9 @@ def _groq_stream_tokens(api_key, models, payload, timeout=35):
 
 
 def _strip_think_tags(text):
-    return re.sub(r'<think>.*?</think>', '', (text or ''), flags=re.S).strip()
+    cleaned = re.sub(r'<think>.*?</think>', '', (text or ''), flags=re.S)
+    cleaned = re.sub(r'<tool_call>.*?</tool_call>', '', cleaned, flags=re.S)
+    return cleaned.strip()
 
 
 # ---------------------------------------------------------------------------
@@ -1597,13 +1598,14 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
 
     tools_used = []
     all_sources = []
+    tool_evidence = []
     engine_used = cfg['groq_models'][0]
     direct_reply = None
 
     yield {'type': 'step', 'tool': 'planner', 'label': 'Understanding your request...'}
 
-    # Up to 3 agentic planning + parallel tool-calling rounds
-    for round_idx in range(3):
+    # Up to 2 agentic planning + parallel tool-calling rounds
+    for round_idx in range(2):
         plan_payload = {
             'messages': messages,
             'tools': OPENAI_TOOLS,
@@ -1624,7 +1626,9 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
         tool_calls = msg.get('tool_calls') or []
 
         if not tool_calls:
-            direct_reply = _strip_think_tags(msg.get('content') or '')
+            cand = _strip_think_tags(msg.get('content') or '')
+            if cand:
+                direct_reply = cand
             break
 
         messages.append({
@@ -1651,9 +1655,9 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
             fut_map = []
             for call_id, fname, fargs in parsed_calls:
                 fut = pool.submit(_execute_tool, fname, fargs, catalog_loader, opac_fn, ir_fn)
-                fut_map.append((call_id, fname, fut))
+                fut_map.append((call_id, fname, fargs, fut))
 
-            for call_id, fname, fut in fut_map:
+            for call_id, fname, fargs, fut in fut_map:
                 try:
                     tool_out, srcs = fut.result(timeout=10)
                 except Exception as ex:
@@ -1661,25 +1665,44 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
                 if fname not in tools_used:
                     tools_used.append(fname)
                 all_sources.extend(srcs)
+                out_json = json.dumps(tool_out, ensure_ascii=False)[:4500]
+                tool_evidence.append((fname, fargs, out_json))
                 messages.append({
                     'role': 'tool',
                     'tool_call_id': call_id,
                     'name': fname,
-                    'content': json.dumps(tool_out, ensure_ascii=False)[:6000]
+                    'content': out_json
                 })
 
-        if round_idx >= 0:
-            break
-
-    # Final Synthesis: stream tokens live, with automatic non-streaming fallback if stream returns empty
+    # Final Synthesis: flatten tool evidence into clean standard messages (no raw tool_calls/role:tool)
+    # so streaming works reliably on openai/gpt-oss-120b and all fallback models without tool_use_failed errors
     reply_chunks = []
     if direct_reply:
         reply_chunks.append(direct_reply)
         yield {'type': 'token', 'text': direct_reply}
     else:
         yield {'type': 'step', 'tool': 'writer', 'label': 'Synthesizing grounded answer...'}
+        synth_messages = [{'role': 'system', 'content': _build_system_prompt(mode=mode, faculty=faculty, memory_summary=memory_summary)}]
+        for m in stored_msgs[-10:]:
+            synth_messages.append({'role': m['role'], 'content': m['content']})
+        if tool_evidence:
+            ev_blocks = []
+            for fname, fargs, out_json in tool_evidence:
+                ev_blocks.append('### Tool: {0} (args: {1})\n{2}'.format(fname, json.dumps(fargs, ensure_ascii=False), out_json))
+            ev_text = '\n\n'.join(ev_blocks)[:12000]
+            synth_user = (
+                clean_q
+                + '\n\n[VERIFIED LIVE TOOL RESULTS — DO NOT OUTPUT XML OR CALL MORE TOOLS. '
+                + 'Synthesize a clear, direct, accurate answer grounded strictly in these results. '
+                + 'If a person or fact is ambiguous or not conclusively identified in the results, say what was found clearly and ask for a surname or department.]\n\n'
+                + ev_text
+            )
+            synth_messages.append({'role': 'user', 'content': synth_user})
+        else:
+            synth_messages.append({'role': 'user', 'content': clean_q})
+
         stream_payload = {
-            'messages': messages,
+            'messages': synth_messages,
             'temperature': 0.3,
             'max_tokens': 2400
         }
@@ -1699,7 +1722,7 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
             fb_res, fb_model = _groq_request_json(
                 cfg['groq_key'],
                 fb_models,
-                {'messages': messages, 'temperature': 0.3, 'max_tokens': 2400},
+                {'messages': synth_messages, 'temperature': 0.3, 'max_tokens': 2400},
                 timeout=25
             )
             if fb_res and (fb_res.get('choices') or []):
