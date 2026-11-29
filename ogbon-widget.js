@@ -424,7 +424,10 @@
               });
             }
             streamedText += ev.text || '';
-            streamNode.textContent = streamedText;
+            var previewTxt = streamedText
+              .replace(/```(?:svg|xml|html)?\s*<svg[\s\S]*?(?:<\/svg>\s*```|$)/gi, '\n[Rendering vector diagram...]\n')
+              .replace(/<svg[\s\S]*?(?:<\/svg>|$)/gi, '\n[Rendering vector diagram...]\n');
+            streamNode.textContent = previewTxt;
             bodyEl.scrollTop = bodyEl.scrollHeight;
           } else if (ev.type === 'done') {
             finalData = ev;

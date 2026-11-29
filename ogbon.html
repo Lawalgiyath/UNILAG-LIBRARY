@@ -1531,7 +1531,10 @@
                   });
                 }
                 streamedText += ev.text || '';
-                streamBody.textContent = streamedText;
+                var previewTxt = streamedText
+                  .replace(/```(?:svg|xml|html)?\s*<svg[\s\S]*?(?:<\/svg>\s*```|$)/gi, '\n[Rendering vector diagram...]\n')
+                  .replace(/<svg[\s\S]*?(?:<\/svg>|$)/gi, '\n[Rendering vector diagram...]\n');
+                streamBody.textContent = previewTxt;
                 threadEl.scrollTop = threadEl.scrollHeight;
               } else if (ev.type === 'done') {
                 finalData = ev;

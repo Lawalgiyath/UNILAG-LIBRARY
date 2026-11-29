@@ -1055,8 +1055,8 @@ def _build_system_prompt(mode='auto', faculty='', memory_summary=''):
         "4. Style & Visuals: Clear, well-structured, authoritative academic prose with Markdown headings, tables, and bullet lists. "
         "Do NOT use emojis or em dashes anywhere (use commas, colons, or standard hyphens instead). Use proper LaTeX math delimiters (`\\( ... \\)` inline and `\\[ ... \\]` display) for equations and symbols. "
         "Whenever a concept benefits from a visual illustration (such as electrical circuits like Thevenin's theorem, system architectures, flowcharts, "
-        "geometric/scientific diagrams, or biological pathways), generate a clean, legible vector SVG diagram inside a fenced ```svg ... ``` block "
-        "(using viewBox=\"0 0 560 220\", clean labels, and UNILAG palette: #6C0000 oxblood, #C59B27 gold, #1E1916 ink, #FCFBF8 background) instead of messy ASCII art.\n"
+        "geometric/scientific diagrams, or biological pathways), generate a compact, legible vector SVG diagram inside a fenced ```svg ... ``` block "
+        "(using viewBox=\"0 0 560 220\", concise SVG with 15-25 elements, NO XML comments <!-- -->, clear labels, and UNILAG palette: #6C0000 oxblood, #C59B27 gold, #1E1916 ink, #FCFBF8 background; always close </svg> and ```) instead of messy ASCII art.\n"
         "5. " + mode_hint + fac_hint + mem_hint
     )
 
@@ -1501,8 +1501,26 @@ def markdown_to_html(md_text):
             close_list()
             out.append('<p>{0}</p>'.format(_format_inline_md(stripped)))
 
+    def _close_truncated_svg(raw_svg_str):
+        cleaned = re.sub(r'<[^>]*$', '', raw_svg_str or '')
+        if '</svg>' not in cleaned.lower():
+            cleaned = cleaned.rstrip() + '\n</svg>'
+        return _sanitize_svg(cleaned)
+
+    if in_raw_svg and svg_buf:
+        safe_svg = _close_truncated_svg('\n'.join(svg_buf))
+        if safe_svg:
+            out.append(safe_svg)
     if in_code and code_buf:
-        out.append('<pre class="og-code"><code>{0}</code></pre>'.format(html.escape('\n'.join(code_buf))))
+        joined = '\n'.join(code_buf)
+        if (code_lang in ('svg', 'xml', 'html') or joined.lstrip().lower().startswith('<svg')) and '<svg' in joined.lower():
+            safe_svg = _close_truncated_svg(joined)
+            if safe_svg:
+                out.append(safe_svg)
+            else:
+                out.append('<pre class="og-code"><code>{0}</code></pre>'.format(html.escape(joined)))
+        else:
+            out.append('<pre class="og-code"><code>{0}</code></pre>'.format(html.escape(joined)))
     if in_math_block and math_buf:
         out.append('<div class="og-math-block">{0}</div>'.format(html.escape('\n'.join(math_buf))))
     close_list()
@@ -1631,7 +1649,7 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
             'tools': OPENAI_TOOLS,
             'tool_choice': 'auto',
             'temperature': 0.25,
-            'max_tokens': 2400
+            'max_tokens': 4500
         }
         res, model_or_err = _groq_request_json(cfg['groq_key'], cfg['groq_models'], plan_payload, timeout=25)
         if not res:
@@ -1724,10 +1742,10 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
         stream_payload = {
             'messages': synth_messages,
             'temperature': 0.3,
-            'max_tokens': 2400
+            'max_tokens': 4500
         }
         stream_err = None
-        for ev_type, ev_val in _groq_stream_tokens(cfg['groq_key'], cfg['groq_models'], stream_payload, timeout=35):
+        for ev_type, ev_val in _groq_stream_tokens(cfg['groq_key'], cfg['groq_models'], stream_payload, timeout=45):
             if ev_type == 'model':
                 engine_used = 'groq:' + str(ev_val)
             elif ev_type == 'token':
@@ -1742,8 +1760,8 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
             fb_res, fb_model = _groq_request_json(
                 cfg['groq_key'],
                 fb_models,
-                {'messages': synth_messages, 'temperature': 0.3, 'max_tokens': 2400},
-                timeout=25
+                {'messages': synth_messages, 'temperature': 0.3, 'max_tokens': 4500},
+                timeout=35
             )
             if fb_res and (fb_res.get('choices') or []):
                 fb_txt = _strip_think_tags(((fb_res['choices'][0].get('message') or {}).get('content') or ''))
