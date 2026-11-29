@@ -20,6 +20,7 @@ import smtplib
 import sqlite3
 import threading
 import time
+import urllib.parse
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, 'data')
@@ -1546,7 +1547,7 @@ def record_threat_event(ip_address, points, action, page, detail, user_agent='',
 
 def inspect_request_threat(path, query='', body_text='', ip_address='', user_agent=''):
     """
-    Fast O(1) regex threat inspection run before protected routes.
+    Fast O(1) regex threat inspection run before protected routes (handles URL double-encoding).
     Returns (is_blocked_bool, status_code, message).
     """
     banned, reason = is_ip_banned(ip_address)
@@ -1554,11 +1555,15 @@ def inspect_request_threat(path, query='', body_text='', ip_address='', user_age
         return True, 403, 'Access temporarily restricted by UNILAG Library Security Sentinel.'
 
     raw_target = (str(path or '') + '?' + str(query or '')).strip()
-    if _PATH_PROBE_RE.search(raw_target):
-        record_threat_event(ip_address, 45, 'SECURITY_SECRET_PROBE', path[:100], 'Blocked restricted path/secret probe: ' + raw_target[:160], user_agent)
+    dec1 = urllib.parse.unquote_plus(raw_target)
+    dec2 = urllib.parse.unquote_plus(dec1)
+    scan_target = raw_target + ' ' + dec1 + ' ' + dec2
+
+    if _PATH_PROBE_RE.search(scan_target):
+        record_threat_event(ip_address, 45, 'SECURITY_SECRET_PROBE', path[:100], 'Blocked restricted path/secret probe: ' + dec1[:160], user_agent)
         return True, 403, 'Access to this resource is restricted.'
 
-    combined_scan = raw_target + ' ' + str(body_text or '')[:2000]
+    combined_scan = scan_target + ' ' + str(body_text or '')[:2000]
     if _SQLI_XSS_RE.search(combined_scan):
         record_threat_event(ip_address, 50, 'SECURITY_INJECTION_BLOCKED', path[:100], 'Blocked SQLi/XSS payload attempt', user_agent)
         return True, 403, 'Malicious request pattern blocked by Security Sentinel.'
