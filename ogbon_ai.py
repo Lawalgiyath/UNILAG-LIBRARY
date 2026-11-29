@@ -1073,6 +1073,7 @@ def _format_inline_md(text):
     escaped = re.sub(r'\*\*([^*]+)\*\*', r'<strong>\1</strong>', escaped)
     escaped = re.sub(r'\*([^*]+)\*', r'<em>\1</em>', escaped)
     escaped = re.sub(r'`([^`]+)`', r'<code>\1</code>', escaped)
+    escaped = re.sub(r'&lt;br\s*/?&gt;', '<br>', escaped, flags=re.I)
     return escaped
 
 
