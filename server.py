@@ -15,6 +15,7 @@ import ogbon_ai
 import auth
 
 PORT = int(os.environ.get('PORT', '8000'))
+BIND_HOST = os.environ.get('BIND_HOST', '0.0.0.0')
 DIRECTORY = os.path.dirname(os.path.abspath(__file__))
 DATA_FILE = os.path.join(DIRECTORY, 'data', 'bookings.json')
 CMS_FILE = os.path.join(DIRECTORY, 'data', 'cms_content.json')
@@ -289,6 +290,8 @@ MAX_POST_BYTES = 524288  # 512 KB cap to prevent OOM DoS
 
 
 class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
+    timeout = 30  # Prevent slow-loris or stalled mobile sockets from pinning worker threads
+
     def _client_ip(self):
         xff = self.headers.get('X-Forwarded-For')
         if xff:
@@ -403,6 +406,23 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         decoded_path = urllib.parse.unquote(parsed.path).lower()
         ip = self._client_ip()
         ua = self.headers.get('User-Agent', '')
+
+        # Lightweight uptime/readiness health probe (zero PII)
+        if decoded_path == '/healthz':
+            self.send_json({
+                'status': 'ok',
+                'vault_isolated': os.path.exists(auth.VAULT_CONFIG_FILE),
+                'static_cache_entries': len(_STATIC_CACHE),
+                'session_cache_entries': len(auth._SESSION_CACHE)
+            })
+            return
+
+        # Clean redirect for legacy /search path (without .html) to new Catalogue & IR Search page
+        if decoded_path in ('/search', '/search/'):
+            self.send_response(301)
+            self.send_header('Location', '/search.html' + (('?' + parsed.query) if parsed.query else ''))
+            self.end_headers()
+            return
 
         # Active Security Sentinel gate (O(1) RAM ban check + path/SQLi/XSS/secret probe detection)
         blocked, b_status, b_msg = auth.inspect_request_threat(decoded_path, parsed.query, '', ip, ua)
@@ -1637,10 +1657,11 @@ def start_background_auto_sync():
 class ThreadingTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     allow_reuse_address = True
     daemon_threads = True
+    request_queue_size = 128
 
 
 if __name__ == '__main__':
     start_background_auto_sync()
-    with ThreadingTCPServer(("", PORT), ProxyHTTPRequestHandler) as httpd:
-        print(f"Serving UNILAG Library with Live OPAC Sync, News Auto-Update, Ogbon AI & DSpace 7 on port {PORT}...")
+    with ThreadingTCPServer((BIND_HOST, PORT), ProxyHTTPRequestHandler) as httpd:
+        print(f"Serving UNILAG Library with Live OPAC Sync, News Auto-Update, Ogbon AI & DSpace 7 on {BIND_HOST}:{PORT} (backlog=128)...")
         httpd.serve_forever()

@@ -1,139 +1,820 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>&#7884;gb&#7885;&#769;n AI &mdash; Research, Study &amp; Library Assistant | UNILAG Library</title>
-<meta name="description" content="Ogbon is the University of Lagos Library agentic AI assistant for library FAQs, academic study coaching, live scholarly research, visual diagrams, and accredited journal recommendations.">
-<meta name="theme-color" content="#6C0000">
-<link rel="icon" href="assets/logo.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="style2.css">
-<style>
-  .og-page{padding:clamp(22px,3vw,42px) 0 clamp(48px,6vw,84px);background:var(--bone,#F5F2EA);}
-  .og-shell{display:grid;grid-template-columns:320px minmax(0,1fr);gap:24px;align-items:start;}
-  .og-sidebar{background:#fff;border:1px solid rgba(28,22,19,0.11);border-radius:18px;padding:20px;position:sticky;top:92px;box-shadow:0 12px 32px rgba(28,16,12,0.04);}
-  .og-sec-label{font-family:"IBM Plex Mono",monospace;font-size:10.5px;text-transform:uppercase;letter-spacing:0.09em;color:var(--ink-50,#6b6058);margin:0 0 9px;display:flex;align-items:center;justify-content:space-between;}
-  .og-mode-list{display:flex;flex-direction:column;gap:7px;margin-bottom:18px;}
-  .og-mode-btn{text-align:left;padding:10px 13px;border-radius:11px;border:1px solid rgba(28,22,19,0.11);background:#FCFBF8;cursor:pointer;transition:all .18s ease;}
-  .og-mode-btn:hover{border-color:#6C0000;background:#FFF9F7;}
-  .og-mode-btn.active{background:#6C0000;color:#fff;border-color:#6C0000;box-shadow:0 6px 16px rgba(108,0,0,0.18);}
-  .og-mode-btn strong{display:block;font-size:13px;font-weight:600;margin-bottom:2px;}
-  .og-mode-btn span{display:block;font-size:11.5px;opacity:0.82;line-height:1.35;}
-  .og-field{margin-bottom:16px;}
-  .og-field select{width:100%;padding:9px 11px;border-radius:10px;border:1px solid rgba(28,22,19,0.16);background:#fff;font-family:inherit;font-size:13px;color:var(--ink,#1e1916);}
-  .og-save-card{padding:12px 13px;border-radius:12px;background:#F9F6EE;border:1px solid rgba(197,155,39,0.32);margin-bottom:16px;}
-  .og-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:10px;}
-  .og-toggle-row strong{font-size:12.5px;color:#1e1916;display:block;}
-  .og-toggle-row small{font-size:11px;color:#6b6058;line-height:1.35;display:block;margin-top:2px;}
-  .og-switch{position:relative;display:inline-block;width:40px;height:22px;flex-shrink:0;}
-  .og-switch input{opacity:0;width:0;height:0;}
-  .og-slider{position:absolute;cursor:pointer;inset:0;background:#d6cfc2;border-radius:999px;transition:.2s;}
-  .og-slider:before{position:absolute;content:"";height:16px;width:16px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,0.2);}
-  .og-switch input:checked + .og-slider{background:#6C0000;}
-  .og-switch input:checked + .og-slider:before{transform:translateX(18px);}
-  .og-history-wrap{margin-bottom:16px;}
-  .og-history-list{display:flex;flex-direction:column;gap:6px;max-height:185px;overflow-y:auto;}
-  .og-hist-item{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 10px;border-radius:9px;border:1px solid rgba(28,22,19,0.1);background:#FCFBF8;cursor:pointer;transition:border-color .15s ease;}
-  .og-hist-item:hover,.og-hist-item.active{border-color:#6C0000;background:#FFF9F7;}
-  .og-hist-title{font-size:12px;font-weight:500;color:#1e1916;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;}
-  .og-hist-del{background:transparent;border:none;color:#8a7f76;font-size:14px;cursor:pointer;padding:0 4px;line-height:1;}
-  .og-hist-del:hover{color:#b91c1c;}
-  .og-hist-empty{font-size:11.5px;color:#7a6f66;padding:8px 4px;}
-  .og-account-card{padding:12px 13px;border-radius:12px;background:#FCFBF8;border:1px solid rgba(28,22,19,0.12);font-size:12px;color:#332a24;display:flex;align-items:center;justify-content:space-between;gap:8px;}
-  .og-account-card a{color:#6C0000;font-weight:600;text-decoration:none;font-size:12px;padding:5px 10px;border-radius:7px;border:1px solid rgba(108,0,0,0.28);white-space:nowrap;}
-  .og-account-card a:hover{background:#6C0000;color:#fff;}
-  .og-chat-card{background:#fff;border:1px solid rgba(28,22,19,0.11);border-radius:20px;display:flex;flex-direction:column;min-height:670px;overflow:hidden;box-shadow:0 18px 46px rgba(24,14,10,0.06);}
-  .og-chat-top{padding:15px 22px;border-bottom:1px solid rgba(28,22,19,0.09);display:flex;align-items:center;justify-content:space-between;gap:12px;background:#FCFBF8;}
-  .og-chat-top-title{display:flex;align-items:center;gap:11px;}
-  .og-crest-badge{width:36px;height:36px;border-radius:11px;background:#6C0000;color:#F7E5AE;display:grid;place-items:center;box-shadow:0 4px 12px rgba(108,0,0,0.2);}
-  .og-chat-top h2{margin:0;font-family:"Instrument Serif",Georgia,serif;font-size:24px;font-weight:400;line-height:1.1;}
-  .og-chat-top p{margin:0;font-size:12px;color:var(--ink-50,#6b6058);}
-  .og-clear-btn{background:#fff;border:1px solid rgba(28,22,19,0.18);border-radius:9px;padding:7px 13px;font-size:12px;font-weight:500;cursor:pointer;color:#2c2520;}
-  .og-clear-btn:hover{border-color:#6C0000;color:#6C0000;}
-  .og-thread{flex:1;padding:24px;overflow-y:auto;display:flex;flex-direction:column;gap:18px;max-height:70vh;}
-  .og-welcome{background:#F9F6EE;border:1px solid rgba(197,155,39,0.35);border-radius:16px;padding:22px;}
-  .og-welcome h3{margin:0 0 8px;font-family:"Instrument Serif",Georgia,serif;font-size:26px;font-weight:400;color:#6C0000;}
-  .og-welcome p{margin:0 0 15px;font-size:14px;line-height:1.6;color:#332a24;}
-  .og-prompts-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;}
-  .og-prompt-chip{text-align:left;background:#fff;border:1px solid rgba(28,22,19,0.13);border-radius:11px;padding:12px 14px;cursor:pointer;transition:border-color .16s ease,transform .16s ease,box-shadow .16s ease;}
-  .og-prompt-chip:hover{border-color:#6C0000;transform:translateY(-1px);box-shadow:0 6px 16px rgba(108,0,0,0.08);}
-  .og-prompt-chip small{display:block;font-family:"IBM Plex Mono",monospace;font-size:10px;text-transform:uppercase;letter-spacing:0.06em;color:#8a6209;margin-bottom:4px;}
-  .og-prompt-chip span{display:block;font-size:13px;font-weight:500;color:#1e1916;line-height:1.4;}
-  .og-msg{max-width:90%;padding:15px 19px;border-radius:16px;font-size:14.5px;line-height:1.66;}
-  .og-msg.user{align-self:flex-end;background:#6C0000;color:#fff;border-bottom-right-radius:4px;box-shadow:0 6px 16px rgba(108,0,0,0.14);}
-  .og-msg.bot{align-self:flex-start;background:#FCFBF8;border:1px solid rgba(28,22,19,0.1);border-bottom-left-radius:4px;color:#1e1916;width:min(100%,810px);}
-  .og-msg.bot h3,.og-msg.bot h4{margin:16px 0 7px;font-family:"Instrument Serif",Georgia,serif;font-size:22px;font-weight:400;color:#6C0000;}
-  .og-msg.bot h3:first-child,.og-msg.bot h4:first-child{margin-top:0;}
-  .og-msg.bot h5{margin:12px 0 5px;font-size:15px;font-weight:600;color:#4a2b20;}
-  .og-msg.bot p{margin:0 0 10px;}
-  .og-msg.bot ul,.og-msg.bot ol{margin:4px 0 12px 20px;padding:0;}
-  .og-msg.bot li{margin-bottom:6px;}
-  .og-msg.bot a{color:#6C0000;font-weight:500;text-decoration:underline;text-underline-offset:3px;}
-  .og-msg.bot code{font-family:"IBM Plex Mono",monospace;font-size:12.5px;background:#EFECE3;padding:2px 6px;border-radius:4px;}
-  .og-code{background:#1F1A17;color:#F8F4EB;padding:14px 16px;border-radius:11px;overflow-x:auto;font-family:"IBM Plex Mono",monospace;font-size:12.5px;line-height:1.5;margin:12px 0;border:1px solid rgba(197,155,39,0.28);}
-  .og-code code{background:transparent;color:inherit;padding:0;font-size:inherit;}
-  .og-svg-card{background:#fff;border:1px solid rgba(197,155,39,0.45);border-radius:12px;padding:14px;margin:12px 0;display:flex;justify-content:center;align-items:center;overflow-x:auto;box-shadow:0 4px 14px rgba(24,14,10,0.05);}
-  .og-svg-card svg{max-width:100%;height:auto;display:block;}
-  .og-quote{margin:10px 0 12px;padding:10px 14px;border-left:3px solid #6C0000;background:#F7F3E9;border-radius:0 9px 9px 0;color:#2e251f;font-style:italic;}
-  .og-hr{border:none;border-top:1px solid rgba(28,22,19,0.12);margin:14px 0;}
-  .og-math-block{margin:12px 0;padding:10px 14px;background:#fff;border:1px solid rgba(28,22,19,0.08);border-radius:10px;overflow-x:auto;text-align:center;}
-  .og-tbl-wrap{overflow-x:auto;margin:12px 0;}
-  .og-tbl{width:100%;border-collapse:collapse;font-size:13.2px;background:#fff;border:1px solid rgba(28,22,19,0.12);border-radius:8px;overflow:hidden;}
-  .og-tbl th,.og-tbl td{padding:8px 11px;border:1px solid rgba(28,22,19,0.1);text-align:left;vertical-align:top;}
-  .og-tbl th{background:#F5EFE0;color:#4a2b20;font-weight:600;}
-  .og-live-steps{display:flex;flex-direction:column;gap:5px;margin-bottom:10px;padding:10px 12px;border-radius:10px;background:#F7F3E9;border:1px solid rgba(197,155,39,0.35);}
-  .og-step-row{display:flex;align-items:center;gap:8px;font-family:"IBM Plex Mono",monospace;font-size:11.5px;color:#523e13;}
-  .og-step-dot{width:7px;height:7px;border-radius:50%;background:#6C0000;flex-shrink:0;animation:ogPulse 1.1s infinite ease-in-out;}
-  .og-step-dot.done{background:#1e8e4e;animation:none;}
-  @keyframes ogPulse{0%,100%{opacity:0.35;transform:scale(0.85);}50%{opacity:1;transform:scale(1.15);}}
-  .og-stream-body{white-space:pre-wrap;word-break:break-word;}
-  .og-meta-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px;padding-top:10px;border-top:1px dashed rgba(28,22,19,0.14);}
-  .og-tool-pill{font-family:"IBM Plex Mono",monospace;font-size:10.5px;padding:3px 8px;border-radius:999px;background:#F5EFE0;color:#62480b;border:1px solid rgba(197,155,39,0.4);}
-  .og-time-pill{font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:#73665d;margin-left:auto;}
-  .og-sources{margin-top:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;}
-  .og-source-card{display:block;text-decoration:none;background:#fff;border:1px solid rgba(28,22,19,0.12);border-radius:9px;padding:9px 11px;transition:border-color .15s ease;}
-  .og-source-card:hover{border-color:#6C0000;}
-  .og-source-type{font-family:"IBM Plex Mono",monospace;font-size:9.5px;text-transform:uppercase;color:#6C0000;letter-spacing:0.06em;}
-  .og-source-title{font-size:12.5px;font-weight:600;color:#1e1916;margin:2px 0;line-height:1.35;}
-  .og-source-meta{font-size:11px;color:#6b6058;}
-  .og-followups{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px;}
-  .og-followup{background:#fff;border:1px solid rgba(108,0,0,0.22);color:#6C0000;border-radius:999px;padding:5px 12px;font-size:12px;cursor:pointer;}
-  .og-followup:hover{background:#6C0000;color:#fff;}
-  .og-composer{padding:14px 18px;border-top:1px solid rgba(28,22,19,0.1);background:#fff;display:flex;gap:10px;align-items:flex-end;}
-  .og-composer textarea{flex:1;border:1px solid rgba(28,22,19,0.2);border-radius:12px;padding:11px 14px;font-family:inherit;font-size:14px;resize:none;min-height:46px;max-height:140px;outline:none;line-height:1.45;}
-  .og-composer textarea:focus{border-color:#6C0000;}
-  .og-send-btn{background:#6C0000;color:#fff;border:none;border-radius:12px;padding:0 22px;height:46px;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap;}
-  .og-send-btn:disabled{opacity:0.55;cursor:not-allowed;}
-  @media(max-width:960px){
-    .og-shell{grid-template-columns:1fr;}
-    .og-sidebar{position:static;}
-    .og-mode-list{display:grid;grid-template-columns:1fr 1fr;}
-  }
-  @media(max-width:560px){
-    .og-mode-list{grid-template-columns:1fr;}
-    .og-msg{max-width:100%;}
-  }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>&#7884;gb&#7885;&#769;n AI &mdash; Research, Study &amp; Library Assistant | UNILAG Library</title>
+  <meta name="description"
+    content="Ogbon is the University of Lagos Library agentic AI assistant for library FAQs, academic study coaching, live scholarly research, visual diagrams, and accredited journal recommendations.">
+  <meta name="theme-color" content="#6C0000">
+  <link rel="icon" href="assets/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style2.css">
+  <style>
+    .og-page {
+      padding: clamp(22px, 3vw, 42px) 0 clamp(48px, 6vw, 84px);
+      background: var(--bone, #F5F2EA);
+    }
+
+    .og-shell {
+      display: grid;
+      grid-template-columns: 320px minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    .og-sidebar {
+      background: #fff;
+      border: 1px solid rgba(28, 22, 19, 0.11);
+      border-radius: 18px;
+      padding: 20px;
+      position: sticky;
+      top: 92px;
+      box-shadow: 0 12px 32px rgba(28, 16, 12, 0.04);
+    }
+
+    .og-sec-label {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--ink-50, #6b6058);
+      margin: 0 0 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .og-mode-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-bottom: 18px;
+    }
+
+    .og-mode-btn {
+      text-align: left;
+      padding: 10px 13px;
+      border-radius: 11px;
+      border: 1px solid rgba(28, 22, 19, 0.11);
+      background: #FCFBF8;
+      cursor: pointer;
+      transition: all .18s ease;
+    }
+
+    .og-mode-btn:hover {
+      border-color: #6C0000;
+      background: #FFF9F7;
+    }
+
+    .og-mode-btn.active {
+      background: #6C0000;
+      color: #fff;
+      border-color: #6C0000;
+      box-shadow: 0 6px 16px rgba(108, 0, 0, 0.18);
+    }
+
+    .og-mode-btn strong {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    .og-mode-btn span {
+      display: block;
+      font-size: 11.5px;
+      opacity: 0.82;
+      line-height: 1.35;
+    }
+
+    .og-field {
+      margin-bottom: 16px;
+    }
+
+    .og-field select {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 10px;
+      border: 1px solid rgba(28, 22, 19, 0.16);
+      background: #fff;
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--ink, #1e1916);
+    }
+
+    .og-save-card {
+      padding: 12px 13px;
+      border-radius: 12px;
+      background: #F9F6EE;
+      border: 1px solid rgba(197, 155, 39, 0.32);
+      margin-bottom: 16px;
+    }
+
+    .og-toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .og-toggle-row strong {
+      font-size: 12.5px;
+      color: #1e1916;
+      display: block;
+    }
+
+    .og-toggle-row small {
+      font-size: 11px;
+      color: #6b6058;
+      line-height: 1.35;
+      display: block;
+      margin-top: 2px;
+    }
+
+    .og-switch {
+      position: relative;
+      display: inline-block;
+      width: 40px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+
+    .og-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .og-slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background: #d6cfc2;
+      border-radius: 999px;
+      transition: .2s;
+    }
+
+    .og-slider:before {
+      position: absolute;
+      content: "";
+      height: 16px;
+      width: 16px;
+      left: 3px;
+      bottom: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: .2s;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    }
+
+    .og-switch input:checked+.og-slider {
+      background: #6C0000;
+    }
+
+    .og-switch input:checked+.og-slider:before {
+      transform: translateX(18px);
+    }
+
+    .og-history-wrap {
+      margin-bottom: 16px;
+    }
+
+    .og-history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 185px;
+      overflow-y: auto;
+    }
+
+    .og-hist-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid rgba(28, 22, 19, 0.1);
+      background: #FCFBF8;
+      cursor: pointer;
+      transition: border-color .15s ease;
+    }
+
+    .og-hist-item:hover,
+    .og-hist-item.active {
+      border-color: #6C0000;
+      background: #FFF9F7;
+    }
+
+    .og-hist-title {
+      font-size: 12px;
+      font-weight: 500;
+      color: #1e1916;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 1;
+    }
+
+    .og-hist-del {
+      background: transparent;
+      border: none;
+      color: #8a7f76;
+      font-size: 14px;
+      cursor: pointer;
+      padding: 0 4px;
+      line-height: 1;
+    }
+
+    .og-hist-del:hover {
+      color: #b91c1c;
+    }
+
+    .og-hist-empty {
+      font-size: 11.5px;
+      color: #7a6f66;
+      padding: 8px 4px;
+    }
+
+    .og-account-card {
+      padding: 12px 13px;
+      border-radius: 12px;
+      background: #FCFBF8;
+      border: 1px solid rgba(28, 22, 19, 0.12);
+      font-size: 12px;
+      color: #332a24;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .og-account-card a {
+      color: #6C0000;
+      font-weight: 600;
+      text-decoration: none;
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(108, 0, 0, 0.28);
+      white-space: nowrap;
+    }
+
+    .og-account-card a:hover {
+      background: #6C0000;
+      color: #fff;
+    }
+
+    .og-chat-card {
+      background: #fff;
+      border: 1px solid rgba(28, 22, 19, 0.11);
+      border-radius: 20px;
+      display: flex;
+      flex-direction: column;
+      min-height: 670px;
+      overflow: hidden;
+      box-shadow: 0 18px 46px rgba(24, 14, 10, 0.06);
+    }
+
+    .og-chat-top {
+      padding: 15px 22px;
+      border-bottom: 1px solid rgba(28, 22, 19, 0.09);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #FCFBF8;
+    }
+
+    .og-chat-top-title {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .og-crest-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      background: #6C0000;
+      color: #F7E5AE;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 4px 12px rgba(108, 0, 0, 0.2);
+    }
+
+    .og-chat-top h2 {
+      margin: 0;
+      font-family: "Instrument Serif", Georgia, serif;
+      font-size: 24px;
+      font-weight: 400;
+      line-height: 1.1;
+    }
+
+    .og-chat-top p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--ink-50, #6b6058);
+    }
+
+    .og-clear-btn {
+      background: #fff;
+      border: 1px solid rgba(28, 22, 19, 0.18);
+      border-radius: 9px;
+      padding: 7px 13px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      color: #2c2520;
+    }
+
+    .og-clear-btn:hover {
+      border-color: #6C0000;
+      color: #6C0000;
+    }
+
+    .og-thread {
+      flex: 1;
+      padding: 24px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      max-height: 70vh;
+    }
+
+    .og-welcome {
+      background: #F9F6EE;
+      border: 1px solid rgba(197, 155, 39, 0.35);
+      border-radius: 16px;
+      padding: 22px;
+    }
+
+    .og-welcome h3 {
+      margin: 0 0 8px;
+      font-family: "Instrument Serif", Georgia, serif;
+      font-size: 26px;
+      font-weight: 400;
+      color: #6C0000;
+    }
+
+    .og-welcome p {
+      margin: 0 0 15px;
+      font-size: 14px;
+      line-height: 1.6;
+      color: #332a24;
+    }
+
+    .og-prompts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+    }
+
+    .og-prompt-chip {
+      text-align: left;
+      background: #fff;
+      border: 1px solid rgba(28, 22, 19, 0.13);
+      border-radius: 11px;
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: border-color .16s ease, transform .16s ease, box-shadow .16s ease;
+    }
+
+    .og-prompt-chip:hover {
+      border-color: #6C0000;
+      transform: translateY(-1px);
+      box-shadow: 0 6px 16px rgba(108, 0, 0, 0.08);
+    }
+
+    .og-prompt-chip small {
+      display: block;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #8a6209;
+      margin-bottom: 4px;
+    }
+
+    .og-prompt-chip span {
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      color: #1e1916;
+      line-height: 1.4;
+    }
+
+    .og-msg {
+      max-width: 90%;
+      padding: 15px 19px;
+      border-radius: 16px;
+      font-size: 14.5px;
+      line-height: 1.66;
+    }
+
+    .og-msg.user {
+      align-self: flex-end;
+      background: #6C0000;
+      color: #fff;
+      border-bottom-right-radius: 4px;
+      box-shadow: 0 6px 16px rgba(108, 0, 0, 0.14);
+    }
+
+    .og-msg.bot {
+      align-self: flex-start;
+      background: #FCFBF8;
+      border: 1px solid rgba(28, 22, 19, 0.1);
+      border-bottom-left-radius: 4px;
+      color: #1e1916;
+      width: min(100%, 810px);
+    }
+
+    .og-msg.bot h3,
+    .og-msg.bot h4 {
+      margin: 16px 0 7px;
+      font-family: "Instrument Serif", Georgia, serif;
+      font-size: 22px;
+      font-weight: 400;
+      color: #6C0000;
+    }
+
+    .og-msg.bot h3:first-child,
+    .og-msg.bot h4:first-child {
+      margin-top: 0;
+    }
+
+    .og-msg.bot h5 {
+      margin: 12px 0 5px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #4a2b20;
+    }
+
+    .og-msg.bot p {
+      margin: 0 0 10px;
+    }
+
+    .og-msg.bot ul,
+    .og-msg.bot ol {
+      margin: 4px 0 12px 20px;
+      padding: 0;
+    }
+
+    .og-msg.bot li {
+      margin-bottom: 6px;
+    }
+
+    .og-msg.bot a {
+      color: #6C0000;
+      font-weight: 500;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .og-msg.bot code {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12.5px;
+      background: #EFECE3;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .og-code {
+      background: #1F1A17;
+      color: #F8F4EB;
+      padding: 14px 16px;
+      border-radius: 11px;
+      overflow-x: auto;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12.5px;
+      line-height: 1.5;
+      margin: 12px 0;
+      border: 1px solid rgba(197, 155, 39, 0.28);
+    }
+
+    .og-code code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+      font-size: inherit;
+    }
+
+    .og-svg-card {
+      background: #fff;
+      border: 1px solid rgba(197, 155, 39, 0.45);
+      border-radius: 12px;
+      padding: 14px;
+      margin: 12px 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow-x: auto;
+      box-shadow: 0 4px 14px rgba(24, 14, 10, 0.05);
+    }
+
+    .og-svg-card svg {
+      max-width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .og-quote {
+      margin: 10px 0 12px;
+      padding: 10px 14px;
+      border-left: 3px solid #6C0000;
+      background: #F7F3E9;
+      border-radius: 0 9px 9px 0;
+      color: #2e251f;
+      font-style: italic;
+    }
+
+    .og-hr {
+      border: none;
+      border-top: 1px solid rgba(28, 22, 19, 0.12);
+      margin: 14px 0;
+    }
+
+    .og-math-block {
+      margin: 12px 0;
+      padding: 10px 14px;
+      background: #fff;
+      border: 1px solid rgba(28, 22, 19, 0.08);
+      border-radius: 10px;
+      overflow-x: auto;
+      text-align: center;
+    }
+
+    .og-tbl-wrap {
+      overflow-x: auto;
+      margin: 12px 0;
+    }
+
+    .og-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.2px;
+      background: #fff;
+      border: 1px solid rgba(28, 22, 19, 0.12);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .og-tbl th,
+    .og-tbl td {
+      padding: 8px 11px;
+      border: 1px solid rgba(28, 22, 19, 0.1);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    .og-tbl th {
+      background: #F5EFE0;
+      color: #4a2b20;
+      font-weight: 600;
+    }
+
+    .og-live-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #F7F3E9;
+      border: 1px solid rgba(197, 155, 39, 0.35);
+    }
+
+    .og-step-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11.5px;
+      color: #523e13;
+    }
+
+    .og-step-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #6C0000;
+      flex-shrink: 0;
+      animation: ogPulse 1.1s infinite ease-in-out;
+    }
+
+    .og-step-dot.done {
+      background: #1e8e4e;
+      animation: none;
+    }
+
+    @keyframes ogPulse {
+
+      0%,
+      100% {
+        opacity: 0.35;
+        transform: scale(0.85);
+      }
+
+      50% {
+        opacity: 1;
+        transform: scale(1.15);
+      }
+    }
+
+    .og-stream-body {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .og-meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed rgba(28, 22, 19, 0.14);
+    }
+
+    .og-tool-pill {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 10.5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #F5EFE0;
+      color: #62480b;
+      border: 1px solid rgba(197, 155, 39, 0.4);
+    }
+
+    .og-time-pill {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 10.5px;
+      color: #73665d;
+      margin-left: auto;
+    }
+
+    .og-sources {
+      margin-top: 12px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+    }
+
+    .og-source-card {
+      display: block;
+      text-decoration: none;
+      background: #fff;
+      border: 1px solid rgba(28, 22, 19, 0.12);
+      border-radius: 9px;
+      padding: 9px 11px;
+      transition: border-color .15s ease;
+    }
+
+    .og-source-card:hover {
+      border-color: #6C0000;
+    }
+
+    .og-source-type {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 9.5px;
+      text-transform: uppercase;
+      color: #6C0000;
+      letter-spacing: 0.06em;
+    }
+
+    .og-source-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #1e1916;
+      margin: 2px 0;
+      line-height: 1.35;
+    }
+
+    .og-source-meta {
+      font-size: 11px;
+      color: #6b6058;
+    }
+
+    .og-followups {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 11px;
+    }
+
+    .og-followup {
+      background: #fff;
+      border: 1px solid rgba(108, 0, 0, 0.22);
+      color: #6C0000;
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .og-followup:hover {
+      background: #6C0000;
+      color: #fff;
+    }
+
+    .og-composer {
+      padding: 14px 18px;
+      border-top: 1px solid rgba(28, 22, 19, 0.1);
+      background: #fff;
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    .og-composer textarea {
+      flex: 1;
+      border: 1px solid rgba(28, 22, 19, 0.2);
+      border-radius: 12px;
+      padding: 11px 14px;
+      font-family: inherit;
+      font-size: 14px;
+      resize: none;
+      min-height: 46px;
+      max-height: 140px;
+      outline: none;
+      line-height: 1.45;
+    }
+
+    .og-composer textarea:focus {
+      border-color: #6C0000;
+    }
+
+    .og-send-btn {
+      background: #6C0000;
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      padding: 0 22px;
+      height: 46px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .og-send-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    @media(max-width:960px) {
+      .og-shell {
+        grid-template-columns: 1fr;
+      }
+
+      .og-sidebar {
+        position: static;
+      }
+
+      .og-mode-list {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    @media(max-width:560px) {
+      .og-mode-list {
+        grid-template-columns: 1fr;
+      }
+
+      .og-msg {
+        max-width: 100%;
+      }
+    }
+  </style>
 </head>
+
 <body data-page="research">
-<div id="pre">
-  <div class="pre-in">
-    <div class="pre-top"><span class="mono">University of Lagos Library</span><span class="mono" id="preNum">00</span></div>
-    <div class="pre-name">Akoka, Lagos</div>
-    <div class="pre-bar"><span id="preBar"></span></div>
-    <div class="pre-top" style="margin-top:18px"><span class="mono">Loading the collection</span><span class="mono">library.unilag.edu.ng</span></div>
+  <div id="pre">
+    <div class="pre-in">
+      <div class="pre-top"><span class="mono">University of Lagos Library</span><span class="mono" id="preNum">00</span>
+      </div>
+      <div class="pre-name">Akoka, Lagos</div>
+      <div class="pre-bar"><span id="preBar"></span></div>
+      <div class="pre-top" style="margin-top:18px"><span class="mono">Loading the collection</span><span
+          class="mono">library.unilag.edu.ng</span></div>
+    </div>
   </div>
-</div>
-<div class="grain"></div>
-<div class="cur"></div><div class="cur-dot"></div>
-<div id="pt"></div>
+  <div class="grain"></div>
+  <div class="cur"></div>
+  <div class="cur-dot"></div>
+  <div id="pt"></div>
 
   <div class="topbar">
     <div class="tb-l">
@@ -164,44 +845,73 @@
       <nav class="nav" aria-label="Primary">
         <a href="index.html">Home</a>
         <div class="nav-item">
-          <button type="button" class="nav-trigger" aria-expanded="false" aria-haspopup="true">The Library <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>
+          <button type="button" class="nav-trigger" aria-expanded="false" aria-haspopup="true">The Library <svg
+              class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M6 9l6 6 6-6" />
+            </svg></button>
           <div class="nav-dd">
-            <a href="about.html"><span class="nav-dd-title">About &amp; Welcome</span><span class="nav-dd-sub">Vision, mission, and the University Librarian&rsquo;s welcome</span></a>
-            <a href="departments.html"><span class="nav-dd-title">Departments &amp; Units</span><span class="nav-dd-sub">Readers&rsquo;, Technical, Research &amp; Automation units</span></a>
-            <a href="libraries.html"><span class="nav-dd-title">Faculty &amp; College Libraries</span><span class="nav-dd-sub">19 faculty libraries across Akoka &amp; Idi-Araba</span></a>
-            <a href="news.html"><span class="nav-dd-title">News &amp; Notices</span><span class="nav-dd-sub">Latest announcements, spaces, and scholarly updates</span></a>
+            <a href="about.html"><span class="nav-dd-title">About &amp; Welcome</span><span class="nav-dd-sub">Vision,
+                mission, and the University Librarian&rsquo;s welcome</span></a>
+            <a href="departments.html"><span class="nav-dd-title">Departments &amp; Units</span><span
+                class="nav-dd-sub">Readers&rsquo;, Technical, Research &amp; Automation units</span></a>
+            <a href="libraries.html"><span class="nav-dd-title">Faculty &amp; College Libraries</span><span
+                class="nav-dd-sub">19 faculty libraries across Akoka &amp; Idi-Araba</span></a>
+            <a href="news.html"><span class="nav-dd-title">News &amp; Notices</span><span class="nav-dd-sub">Latest
+                announcements, spaces, and scholarly updates</span></a>
           </div>
         </div>
         <div class="nav-item">
-          <button type="button" class="nav-trigger" aria-expanded="false" aria-haspopup="true">Services <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>
+          <button type="button" class="nav-trigger" aria-expanded="false" aria-haspopup="true">Services <svg
+              class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M6 9l6 6 6-6" />
+            </svg></button>
           <div class="nav-dd">
-            <a href="services.html"><span class="nav-dd-title">Services &amp; Modern Spaces</span><span class="nav-dd-sub">Multimedia Studio, Learning Commons, Makerspace &amp; loans</span></a>
-            <a href="accessibility.html"><span class="nav-dd-title">Accessibility &amp; Inclusion</span><span class="nav-dd-sub">Visually Impaired Resource Centre &amp; adaptive tools</span></a>
-            <a href="help.html"><span class="nav-dd-title">Help, FAQs &amp; Book Purchases</span><span class="nav-dd-sub">Research appointments, borrowing rules &amp; requests</span></a>
+            <a href="services.html"><span class="nav-dd-title">Services &amp; Modern Spaces</span><span
+                class="nav-dd-sub">Multimedia Studio, Learning Commons, Makerspace &amp; loans</span></a>
+            <a href="accessibility.html"><span class="nav-dd-title">Accessibility &amp; Inclusion</span><span
+                class="nav-dd-sub">Visually Impaired Resource Centre &amp; adaptive tools</span></a>
+            <a href="help.html"><span class="nav-dd-title">Help, FAQs &amp; Book Purchases</span><span
+                class="nav-dd-sub">Research appointments, borrowing rules &amp; requests</span></a>
           </div>
         </div>
         <div class="nav-item">
-          <button type="button" class="nav-trigger" aria-expanded="false" aria-haspopup="true">Research <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>
+          <button type="button" class="nav-trigger" aria-expanded="false" aria-haspopup="true">Research <svg
+              class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M6 9l6 6 6-6" />
+            </svg></button>
           <div class="nav-dd">
-            <a href="search.html"><span class="nav-dd-title">Catalogue &amp; Search</span><span class="nav-dd-sub">OPAC holdings, call numbers &amp; discovery</span></a>
-            <a href="databases.html"><span class="nav-dd-title">Subscribed E-Databases</span><span class="nav-dd-sub">ScienceDirect, JSTOR, HeinOnline, ProQuest &amp; iGLibrary</span></a>
-            <a href="journals-accredited.html"><span class="nav-dd-title">Where to Publish</span><span class="nav-dd-sub">Scopus &amp; AJOL accredited journals directory by faculty</span></a>
-            <a href="oer.html"><span class="nav-dd-title">Open Educational Resources</span><span class="nav-dd-sub">Curated open textbooks &amp; courseware across 19 faculties</span></a>
-            <a href="ogbon.html"><span class="nav-dd-title">&#7884;gb&#7885;&#769;n AI Assistant</span><span class="nav-dd-sub">Agentic study coach, live research &amp; publishing advisor</span></a>
+            <a href="search.html"><span class="nav-dd-title">Catalogue &amp; Search</span><span class="nav-dd-sub">OPAC
+                holdings, call numbers &amp; discovery</span></a>
+            <a href="databases.html"><span class="nav-dd-title">Subscribed E-Databases</span><span
+                class="nav-dd-sub">ScienceDirect, JSTOR, HeinOnline, ProQuest &amp; iGLibrary</span></a>
+            <a href="journals-accredited.html"><span class="nav-dd-title">Where to Publish</span><span
+                class="nav-dd-sub">Scopus &amp; AJOL accredited journals directory by faculty</span></a>
+            <a href="oer.html"><span class="nav-dd-title">Open Educational Resources</span><span
+                class="nav-dd-sub">Curated open textbooks &amp; courseware across 19 faculties</span></a>
+            <a href="ogbon.html"><span class="nav-dd-title">&#7884;gb&#7885;&#769;n AI Assistant</span><span
+                class="nav-dd-sub">Agentic study coach, live research &amp; publishing advisor</span></a>
           </div>
         </div>
         <div class="nav-item">
-          <button type="button" class="nav-trigger" aria-expanded="false" aria-haspopup="true">Heritage <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>
+          <button type="button" class="nav-trigger" aria-expanded="false" aria-haspopup="true">Heritage <svg
+              class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M6 9l6 6 6-6" />
+            </svg></button>
           <div class="nav-dd">
-            <a href="archives.html"><span class="nav-dd-title">University Archives</span><span class="nav-dd-sub">Gandhi Library special collections &amp; primary sources</span></a>
-            <a href="museum.html"><span class="nav-dd-title">University Museum</span><span class="nav-dd-sub">123+ curated sculptures, textiles &amp; cultural artefacts</span></a>
+            <a href="archives.html"><span class="nav-dd-title">University Archives</span><span class="nav-dd-sub">Gandhi
+                Library special collections &amp; primary sources</span></a>
+            <a href="museum.html"><span class="nav-dd-title">University Museum</span><span class="nav-dd-sub">123+
+                curated sculptures, textiles &amp; cultural artefacts</span></a>
           </div>
         </div>
         <a href="contact.html">Contact</a>
       </nav>
       <div class="head-tools">
         <button class="icon-btn desk" data-search-open aria-label="Open search">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M16.5 16.5L21 21" />
+          </svg>
         </button>
         <a class="head-cat-btn" href="search.html" aria-label="Search OPAC Catalogue">
           <span>Catalogue</span>
@@ -250,124 +960,130 @@
     </div>
   </div>
 
-<main>
-<section class="phero" style="padding-bottom:clamp(18px,2.4vw,30px)">
-  <div class="wrap">
-    <div class="crumbs mono"><a href="index.html">Home</a><i></i><span>&#7884;gb&#7885;&#769;n AI</span></div>
-    <h1 class="display">Ask <em class="ital ox">&#7884;gb&#7885;&#769;n</em>.</h1>
-    <div class="ph-sub">
-      <p class="lede" data-reveal>The University of Lagos Library&rsquo;s intelligent research, study, and publishing companion &mdash; with worked equations, visual diagrams, live UNILAG theses &amp; OPAC search, and accredited journal guidance across all 19 faculties.</p>
-    </div>
-  </div>
-</section>
-
-<section class="og-page">
-  <div class="wrap">
-    <div class="og-shell">
-      <aside class="og-sidebar">
-        <p class="og-sec-label">Research Mode</p>
-        <div class="og-mode-list" id="ogModeList">
-          <button type="button" class="og-mode-btn active" data-mode="auto">
-            <strong>All-in-One Agent</strong>
-            <span>Smart routing across UNILAG policies, live scholarly papers, OPAC &amp; journals.</span>
-          </button>
-          <button type="button" class="og-mode-btn" data-mode="study">
-            <strong>Study &amp; Exam Companion</strong>
-            <span>Step-by-step teaching with LaTeX math, visual SVG diagrams &amp; active recall quizzes.</span>
-          </button>
-          <button type="button" class="og-mode-btn" data-mode="publish">
-            <strong>Where to Publish Advisor</strong>
-            <span>Accredited Scopus, Web of Science &amp; AJOL recommendations with quartiles &amp; metrics.</span>
-          </button>
-          <button type="button" class="og-mode-btn" data-mode="faq">
-            <strong>Library FAQ &amp; Policies</strong>
-            <span>Borrowing steps, loan limits, fines, Multimedia Studio, spaces &amp; database access.</span>
-          </button>
+  <main>
+    <section class="phero" style="padding-bottom:clamp(18px,2.4vw,30px)">
+      <div class="wrap">
+        <div class="crumbs mono"><a href="index.html">Home</a><i></i><span>&#7884;gb&#7885;&#769;n AI</span></div>
+        <h1 class="display">Ask <em class="ital ox">&#7884;gb&#7885;&#769;n</em>.</h1>
+        <div class="ph-sub">
+          <p class="lede" data-reveal>The University of Lagos Library&rsquo;s intelligent research, study, and
+            publishing companion &mdash; with worked equations, visual diagrams, live UNILAG theses &amp; OPAC search,
+            and accredited journal guidance across all 19 faculties.</p>
         </div>
-
-        <div class="og-field">
-          <p class="og-sec-label">Faculty / Department (19)</p>
-          <select id="ogFaculty">
-            <option value="">All 19 UNILAG Faculties</option>
-            <option value="Architecture">Architecture</option>
-            <option value="Arts">Arts</option>
-            <option value="Basic Clinical Sciences">Basic Clinical Sciences</option>
-            <option value="Basic Medical Sciences">Basic Medical Sciences</option>
-            <option value="Clinical Sciences">Clinical Sciences</option>
-            <option value="Communication & Media Studies">Communication &amp; Media Studies</option>
-            <option value="Computing & Informatics">Computing &amp; Informatics</option>
-            <option value="Creative Arts">Creative Arts</option>
-            <option value="Dental Sciences">Dental Sciences</option>
-            <option value="Education">Education</option>
-            <option value="Engineering">Engineering</option>
-            <option value="Environmental Sciences">Environmental Sciences</option>
-            <option value="Health Professions">Health Professions</option>
-            <option value="Law">Law</option>
-            <option value="Life Sciences">Life Sciences</option>
-            <option value="Management Sciences">Management Sciences</option>
-            <option value="Pharmacy">Pharmacy</option>
-            <option value="Physical & Earth Sciences">Physical &amp; Earth Sciences</option>
-            <option value="Social Sciences">Social Sciences</option>
-          </select>
-        </div>
-
-        <div class="og-save-card">
-          <div class="og-toggle-row">
-            <div>
-              <strong>Save Conversations</strong>
-              <small id="ogSaveHint">Stored locally on your device (syncs if signed in). Turn off for private mode.</small>
-            </div>
-            <label class="og-switch" aria-label="Save conversations">
-              <input type="checkbox" id="ogSaveToggle" checked>
-              <span class="og-slider"></span>
-            </label>
-          </div>
-        </div>
-
-        <div class="og-history-wrap">
-          <p class="og-sec-label">
-            <span>Previous Conversations</span>
-            <span id="ogHistCount">0</span>
-          </p>
-          <div class="og-history-list" id="ogHistoryList">
-            <div class="og-hist-empty">Saved chats will appear here.</div>
-          </div>
-        </div>
-
-        <div class="og-account-card" id="ogAccountCard">
-          <div>
-            <strong>Guest Patron</strong><br>
-            <span style="font-size:11px;color:#6b6058">Sign in to sync chats across devices</span>
-          </div>
-          <a href="login.html">Sign In</a>
-        </div>
-      </aside>
-
-      <div class="og-chat-card">
-        <div class="og-chat-top">
-          <div class="og-chat-top-title">
-            <div class="og-crest-badge" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2L14.8 8.5L21.5 11.2L14.8 14L12 20.5L9.2 14L2.5 11.2L9.2 8.5L12 2Z"/></svg>
-            </div>
-            <div>
-              <h2>&#7884;gb&#7885;&#769;n Research Workspace</h2>
-              <p id="ogActiveModeLabel">Active mode: All-in-One Agent</p>
-            </div>
-          </div>
-          <button type="button" class="og-clear-btn" id="ogClearBtn">+ New Chat</button>
-        </div>
-
-        <div class="og-thread" id="ogThread"></div>
-
-        <form class="og-composer" id="ogComposer">
-          <textarea id="ogInput" rows="1" placeholder="Ask a study question, request a worked diagram, check library rules, or find where to publish..."></textarea>
-          <button type="submit" class="og-send-btn" id="ogSendBtn">Send</button>
-        </form>
       </div>
-    </div>
-  </div>
-</section>
-</main>
+    </section>
+
+    <section class="og-page">
+      <div class="wrap">
+        <div class="og-shell">
+          <aside class="og-sidebar">
+            <p class="og-sec-label">Research Mode</p>
+            <div class="og-mode-list" id="ogModeList">
+              <button type="button" class="og-mode-btn active" data-mode="auto">
+                <strong>All-in-One Agent</strong>
+                <span>Smart routing across UNILAG policies, live scholarly papers, OPAC &amp; journals.</span>
+              </button>
+              <button type="button" class="og-mode-btn" data-mode="study">
+                <strong>Study &amp; Exam Companion</strong>
+                <span>Step-by-step teaching with LaTeX math, visual SVG diagrams &amp; active recall quizzes.</span>
+              </button>
+              <button type="button" class="og-mode-btn" data-mode="publish">
+                <strong>Where to Publish Advisor</strong>
+                <span>Accredited Scopus, Web of Science &amp; AJOL recommendations with quartiles &amp; metrics.</span>
+              </button>
+              <button type="button" class="og-mode-btn" data-mode="faq">
+                <strong>Library FAQ &amp; Policies</strong>
+                <span>Borrowing steps, loan limits, fines, Multimedia Studio, spaces &amp; database access.</span>
+              </button>
+            </div>
+
+            <div class="og-field">
+              <p class="og-sec-label">Faculty / Department (19)</p>
+              <select id="ogFaculty">
+                <option value="">All 19 UNILAG Faculties</option>
+                <option value="Architecture">Architecture</option>
+                <option value="Arts">Arts</option>
+                <option value="Basic Clinical Sciences">Basic Clinical Sciences</option>
+                <option value="Basic Medical Sciences">Basic Medical Sciences</option>
+                <option value="Clinical Sciences">Clinical Sciences</option>
+                <option value="Communication & Media Studies">Communication &amp; Media Studies</option>
+                <option value="Computing & Informatics">Computing &amp; Informatics</option>
+                <option value="Creative Arts">Creative Arts</option>
+                <option value="Dental Sciences">Dental Sciences</option>
+                <option value="Education">Education</option>
+                <option value="Engineering">Engineering</option>
+                <option value="Environmental Sciences">Environmental Sciences</option>
+                <option value="Health Professions">Health Professions</option>
+                <option value="Law">Law</option>
+                <option value="Life Sciences">Life Sciences</option>
+                <option value="Management Sciences">Management Sciences</option>
+                <option value="Pharmacy">Pharmacy</option>
+                <option value="Physical & Earth Sciences">Physical &amp; Earth Sciences</option>
+                <option value="Social Sciences">Social Sciences</option>
+              </select>
+            </div>
+
+            <div class="og-save-card">
+              <div class="og-toggle-row">
+                <div>
+                  <strong>Save Conversations</strong>
+                  <small id="ogSaveHint">Stored locally on your device (syncs if signed in). Turn off for private
+                    mode.</small>
+                </div>
+                <label class="og-switch" aria-label="Save conversations">
+                  <input type="checkbox" id="ogSaveToggle" checked>
+                  <span class="og-slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="og-history-wrap">
+              <p class="og-sec-label">
+                <span>Previous Conversations</span>
+                <span id="ogHistCount">0</span>
+              </p>
+              <div class="og-history-list" id="ogHistoryList">
+                <div class="og-hist-empty">Saved chats will appear here.</div>
+              </div>
+            </div>
+
+            <div class="og-account-card" id="ogAccountCard">
+              <div>
+                <strong>Guest Patron</strong><br>
+                <span style="font-size:11px;color:#6b6058">Sign in to sync chats across devices</span>
+              </div>
+              <a href="login.html">Sign In</a>
+            </div>
+          </aside>
+
+          <div class="og-chat-card">
+            <div class="og-chat-top">
+              <div class="og-chat-top-title">
+                <div class="og-crest-badge" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M12 2L14.8 8.5L21.5 11.2L14.8 14L12 20.5L9.2 14L2.5 11.2L9.2 8.5L12 2Z" />
+                  </svg>
+                </div>
+                <div>
+                  <h2>&#7884;gb&#7885;&#769;n Research Workspace</h2>
+                  <p id="ogActiveModeLabel">Active mode: All-in-One Agent</p>
+                </div>
+              </div>
+              <button type="button" class="og-clear-btn" id="ogClearBtn">+ New Chat</button>
+            </div>
+
+            <div class="og-thread" id="ogThread"></div>
+
+            <form class="og-composer" id="ogComposer">
+              <textarea id="ogInput" rows="1"
+                placeholder="Ask a study question, request a worked diagram, check library rules, or find where to publish..."></textarea>
+              <button type="submit" class="og-send-btn" id="ogSendBtn">Send</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
 
   <footer class="foot">
     <div class="wrap">
@@ -379,7 +1095,8 @@
               <b>University of Lagos<br>Library</b>
             </div>
           </div>
-          <p>The academic hub of the University of Lagos, the University of First Choice and the Nation&rsquo;s Pride. Built to support cutting-edge research, teaching excellence, and global innovation.</p>
+          <p>The academic hub of the University of Lagos, the University of First Choice and the Nation&rsquo;s Pride.
+            Built to support cutting-edge research, teaching excellence, and global innovation.</p>
         </div>
         <div>
           <h5>Visit</h5>
@@ -416,12 +1133,18 @@
         <div>
           <h5>Connect</h5>
           <ul>
-            <li><a href="https://instagram.com/library.unilag" target="_blank" rel="noopener">Instagram: @library.unilag</a></li>
-            <li><a href="https://x.com/unilaglibrary" target="_blank" rel="noopener">X (Twitter): @unilaglibrary</a></li>
-            <li><a href="https://www.facebook.com/share/1RQCL7saHX/?mibextid=wwXIfr" target="_blank" rel="noopener">Facebook</a></li>
-            <li><a href="https://www.youtube.com/@UnilagLibrary" target="_blank" rel="noopener">YouTube: @UnilagLibrary</a></li>
-            <li><a href="https://tiktok.com/@unilaglibrary" target="_blank" rel="noopener">TikTok: @unilaglibrary</a></li>
-            <li><a href="https://linktr.ee/UniversityofLagosLibrary" target="_blank" rel="noopener" style="color:var(--gold,#C59B27);font-weight:600">Official Linktree Hub &rarr;</a></li>
+            <li><a href="https://instagram.com/library.unilag" target="_blank" rel="noopener">Instagram:
+                @library.unilag</a></li>
+            <li><a href="https://x.com/unilaglibrary" target="_blank" rel="noopener">X (Twitter): @unilaglibrary</a>
+            </li>
+            <li><a href="https://www.facebook.com/share/1RQCL7saHX/?mibextid=wwXIfr" target="_blank"
+                rel="noopener">Facebook</a></li>
+            <li><a href="https://www.youtube.com/@UnilagLibrary" target="_blank" rel="noopener">YouTube:
+                @UnilagLibrary</a></li>
+            <li><a href="https://tiktok.com/@unilaglibrary" target="_blank" rel="noopener">TikTok: @unilaglibrary</a>
+            </li>
+            <li><a href="https://linktr.ee/UniversityofLagosLibrary" target="_blank" rel="noopener"
+                style="color:var(--gold,#C59B27);font-weight:600">Official Linktree Hub &rarr;</a></li>
           </ul>
         </div>
       </div>
@@ -435,515 +1158,521 @@
     </div>
   </footer>
 
-<div class="sov" id="sov" role="dialog" aria-label="Search the library">
-  <div class="sov-top">
-    <div class="sov-q">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
-      <input id="sovInput" type="text" placeholder="Search the catalogue, pages, databases" autocomplete="off">
+  <div class="sov" id="sov" role="dialog" aria-label="Search the library">
+    <div class="sov-top">
+      <div class="sov-q">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
+          <circle cx="11" cy="11" r="7" />
+          <path d="M16.5 16.5L21 21" />
+        </svg>
+        <input id="sovInput" type="text" placeholder="Search the catalogue, pages, databases" autocomplete="off">
+      </div>
+      <button class="sov-close" data-search-close>Close</button>
     </div>
-    <button class="sov-close" data-search-close>Close</button>
+    <div class="sov-body">
+      <div class="sov-hint">Try: circulation, archives, ScienceDirect, Weinberg</div>
+      <div class="sov-res" id="sovRes"></div>
+    </div>
   </div>
-  <div class="sov-body">
-    <div class="sov-hint">Try: circulation, archives, ScienceDirect, Weinberg</div>
-    <div class="sov-res" id="sovRes"></div>
-  </div>
-</div>
 
-<button class="totop" id="totop" aria-label="Back to top">
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 20V4M5 11l7-7 7 7"/></svg>
-</button>
+  <button class="totop" id="totop" aria-label="Back to top">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+      <path d="M12 20V4M5 11l7-7 7 7" />
+    </svg>
+  </button>
 
-<script>window.OGBON_FULL_PAGE = true;</script>
-<script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
-<script defer src="app.js"></script>
-<script defer src="gsap-enhance.js"></script>
-<script defer src="app2.js"></script>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-  var HISTORY_KEY = 'unilag_ogbon_saved_chats_v3';
-  var PREFS_KEY = 'unilag_ogbon_prefs_v3';
-  var MODE_NAMES = {
-    auto: 'All-in-One Agent',
-    study: 'Study & Exam Companion',
-    publish: 'Where to Publish Advisor',
-    faq: 'Library FAQ & Policies'
-  };
-  var TOOL_NAMES = {
-    get_unilag_library_policy: 'UNILAG Library Policy',
-    search_accredited_journals: 'Accredited Journals',
-    search_unilag_catalogue: 'UNILAG OPAC',
-    search_unilag_repository: 'UNILAG Repository',
-    search_scholarly_papers: 'OpenAlex Research',
-    search_encyclopedia: 'Encyclopedia Reference'
-  };
+  <script>window.OGBON_FULL_PAGE = true;</script>
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+  <script defer src="app.js"></script>
+  <script defer src="gsap-enhance.js"></script>
+  <script defer src="app2.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      var HISTORY_KEY = 'unilag_ogbon_saved_chats_v3';
+      var PREFS_KEY = 'unilag_ogbon_prefs_v3';
+      var MODE_NAMES = {
+        auto: 'All-in-One Agent',
+        study: 'Study & Exam Companion',
+        publish: 'Where to Publish Advisor',
+        faq: 'Library FAQ & Policies'
+      };
+      var TOOL_NAMES = {
+        get_unilag_library_policy: 'UNILAG Library Policy',
+        search_accredited_journals: 'Accredited Journals',
+        search_unilag_catalogue: 'UNILAG OPAC',
+        search_unilag_repository: 'UNILAG Repository',
+        search_scholarly_papers: 'OpenAlex Research',
+        search_encyclopedia: 'Encyclopedia Reference'
+      };
 
-  var threadEl = document.getElementById('ogThread');
-  var composerEl = document.getElementById('ogComposer');
-  var inputEl = document.getElementById('ogInput');
-  var sendBtn = document.getElementById('ogSendBtn');
-  var clearBtn = document.getElementById('ogClearBtn');
-  var facultyEl = document.getElementById('ogFaculty');
-  var modeListEl = document.getElementById('ogModeList');
-  var activeModeLabel = document.getElementById('ogActiveModeLabel');
-  var saveToggle = document.getElementById('ogSaveToggle');
-  var saveHint = document.getElementById('ogSaveHint');
-  var historyListEl = document.getElementById('ogHistoryList');
-  var histCountEl = document.getElementById('ogHistCount');
-  var accountCardEl = document.getElementById('ogAccountCard');
-  var topAuthLink = document.getElementById('topAuthLink');
+      var threadEl = document.getElementById('ogThread');
+      var composerEl = document.getElementById('ogComposer');
+      var inputEl = document.getElementById('ogInput');
+      var sendBtn = document.getElementById('ogSendBtn');
+      var clearBtn = document.getElementById('ogClearBtn');
+      var facultyEl = document.getElementById('ogFaculty');
+      var modeListEl = document.getElementById('ogModeList');
+      var activeModeLabel = document.getElementById('ogActiveModeLabel');
+      var saveToggle = document.getElementById('ogSaveToggle');
+      var saveHint = document.getElementById('ogSaveHint');
+      var historyListEl = document.getElementById('ogHistoryList');
+      var histCountEl = document.getElementById('ogHistCount');
+      var accountCardEl = document.getElementById('ogAccountCard');
+      var topAuthLink = document.getElementById('topAuthLink');
 
-  function newSid() {
-    return 'ogb_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-  }
+      function newSid() {
+        return 'ogb_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      }
 
-  var currentUser = null;
-  var savedChats = [];
-  var prefs = { saveHistory: true, mode: 'auto' };
-  try {
-    var p = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
-    if (p && typeof p === 'object') {
-      if (typeof p.saveHistory === 'boolean') prefs.saveHistory = p.saveHistory;
-      if (p.mode) prefs.mode = p.mode;
-    }
-    var sc = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
-    if (Array.isArray(sc)) savedChats = sc.slice(0, 20);
-  } catch (e) {}
-
-  var state = {
-    mode: prefs.mode || 'auto',
-    saveHistory: prefs.saveHistory,
-    sessionId: newSid(),
-    messages: []
-  };
-
-  saveToggle.checked = state.saveHistory;
-
-  function savePrefs() {
-    try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify({
-        saveHistory: state.saveHistory,
-        mode: state.mode
-      }));
-    } catch (e) {}
-  }
-
-  function persistChatLocally() {
-    if (!state.saveHistory || !state.messages.length) return;
-    var firstUser = state.messages.find(function (m) { return m.role === 'user'; });
-    var title = firstUser ? firstUser.content.slice(0, 62) : 'Saved Conversation';
-    var entry = {
-      id: state.sessionId,
-      title: title,
-      mode: state.mode,
-      updated_at: new Date().toISOString(),
-      messages: state.messages.slice(-24)
-    };
-    savedChats = savedChats.filter(function (c) { return c.id !== entry.id; });
-    savedChats.unshift(entry);
-    savedChats = savedChats.slice(0, 15);
-    try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(savedChats));
-    } catch (e) {}
-    renderHistoryList();
-
-    if (currentUser) {
-      fetch('/api/ogbon/chats/save', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(entry)
-      }).catch(function () {});
-    }
-  }
-
-  function escapeHtml(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
-  function typesetMath(container) {
-    if (typeof window.renderMathInElement === 'function') {
+      var currentUser = null;
+      var savedChats = [];
+      var prefs = { saveHistory: true, mode: 'auto' };
       try {
-        window.renderMathInElement(container, {
-          delimiters: [
-            { left: '$$', right: '$$', display: true },
-            { left: '\\[', right: '\\]', display: true },
-            { left: '\\(', right: '\\)', display: false },
-            { left: '$', right: '$', display: false }
-          ],
-          throwOnError: false
-        });
-      } catch (e) {}
-    }
-  }
+        var p = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
+        if (p && typeof p === 'object') {
+          if (typeof p.saveHistory === 'boolean') prefs.saveHistory = p.saveHistory;
+          if (p.mode) prefs.mode = p.mode;
+        }
+        var sc = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+        if (Array.isArray(sc)) savedChats = sc.slice(0, 20);
+      } catch (e) { }
 
-  function renderHistoryList() {
-    histCountEl.textContent = String(savedChats.length);
-    if (!savedChats.length) {
-      historyListEl.innerHTML = '<div class="og-hist-empty">No saved conversations yet.</div>';
-      return;
-    }
-    historyListEl.innerHTML = savedChats.map(function (c) {
-      var activeCls = c.id === state.sessionId ? ' active' : '';
-      return '<div class="og-hist-item' + activeCls + '" data-cid="' + escapeHtml(c.id) + '">' +
-        '<span class="og-hist-title" title="' + escapeHtml(c.title) + '">' + escapeHtml(c.title) + '</span>' +
-        '<button type="button" class="og-hist-del" data-del="' + escapeHtml(c.id) + '" aria-label="Delete conversation">&times;</button>' +
-        '</div>';
-    }).join('');
-  }
+      var state = {
+        mode: prefs.mode || 'auto',
+        saveHistory: prefs.saveHistory,
+        sessionId: newSid(),
+        messages: []
+      };
 
-  function syncModeUI() {
-    Array.prototype.forEach.call(modeListEl.querySelectorAll('.og-mode-btn'), function (b) {
-      b.classList.toggle('active', b.getAttribute('data-mode') === state.mode);
-    });
-    activeModeLabel.textContent = 'Active mode: ' + (MODE_NAMES[state.mode] || 'All-in-One Agent') +
-      (state.saveHistory ? '' : ' • Private Mode (Not Saved)');
-    saveHint.textContent = state.saveHistory
-      ? (currentUser ? 'Synced to your account (max 15 chats) & saved on device.' : 'Stored on your device (0 bytes on server). Turn off for private mode.')
-      : 'Private mode active: this chat will NOT be saved on device or server.';
-  }
+      saveToggle.checked = state.saveHistory;
 
-  function renderThread() {
-    if (!state.messages.length) {
-      threadEl.innerHTML = [
-        '<div class="og-welcome">',
-        '  <h3>Welcome to &#7884;gb&#7885;&#769;n &mdash; UNILAG Library Intelligence</h3>',
-        '  <p>Ask naturally in plain English or Pidgin, request worked equations with visual diagrams, explore UNILAG theses and OpenAlex papers, or find accredited journals across all 19 faculties.</p>',
-        '  <div class="og-prompts-grid">',
-        '    <button type="button" class="og-prompt-chip" data-m="study" data-q="Explain Thevenin\'s theorem with a clear circuit diagram, worked numerical example, and 2 self-test questions.">',
-        '      <small>Math &amp; Visual Diagram</small>',
-        '      <span>Th&eacute;venin&rsquo;s theorem with SVG circuit &amp; worked math</span>',
-        '    </button>',
-        '    <button type="button" class="og-prompt-chip" data-m="auto" data-q="I want to borrow a book from UNILAG Main Library, how do I go about it?">',
-        '      <small>Library Policy &amp; Loans</small>',
-        '      <span>How to borrow a book, loan limits &amp; overdue fines</span>',
-        '    </button>',
-        '    <button type="button" class="og-prompt-chip" data-m="auto" data-q="Find UNILAG theses and peer-reviewed papers on urban flooding in Lagos.">',
-        '      <small>UNILAG Repository &amp; OpenAlex</small>',
-        '      <span>UNILAG theses + global research on Lagos flooding</span>',
-        '    </button>',
-        '    <button type="button" class="og-prompt-chip" data-m="publish" data-q="Recommend Q1 Scopus or AJOL accredited journals for renewable energy engineering.">',
-        '      <small>Where to Publish</small>',
-        '      <span>Top accredited Scopus &amp; AJOL journals with metrics</span>',
-        '    </button>',
-        '  </div>',
-        '</div>'
-      ].join('\n');
-      return;
-    }
-
-    var blocks = [];
-    state.messages.forEach(function (m) {
-      if (m.role === 'user') {
-        blocks.push('<div class="og-msg user">' + escapeHtml(m.content) + '</div>');
-        return;
+      function savePrefs() {
+        try {
+          localStorage.setItem(PREFS_KEY, JSON.stringify({
+            saveHistory: state.saveHistory,
+            mode: state.mode
+          }));
+        } catch (e) { }
       }
-      var toolsHtml = '';
-      if ((m.tools && m.tools.length) || m.elapsed_ms) {
-        var pills = (m.tools || []).map(function (t) {
-          return '<span class="og-tool-pill">' + escapeHtml(TOOL_NAMES[t] || t) + '</span>';
-        }).join('');
-        var timing = m.elapsed_ms ? '<span class="og-time-pill">' + (m.elapsed_ms / 1000).toFixed(2) + 's</span>' : '';
-        toolsHtml = '<div class="og-meta-bar">' + pills + timing + '</div>';
-      }
-      var srcHtml = '';
-      if (m.sources && m.sources.length) {
-        srcHtml = '<div class="og-sources">' + m.sources.map(function (s) {
-          var target = s.url && /^https?:\/\//i.test(s.url) ? ' target="_blank" rel="noopener noreferrer"' : '';
-          var href = s.url ? escapeHtml(s.url) : '#';
-          return '<a class="og-source-card" href="' + href + '"' + target + '>' +
-            '<div class="og-source-type">' + escapeHtml(s.type || 'Source') + '</div>' +
-            '<div class="og-source-title">' + escapeHtml(s.title || '') + '</div>' +
-            (s.meta ? '<div class="og-source-meta">' + escapeHtml(s.meta) + '</div>' : '') +
-            '</a>';
-        }).join('') + '</div>';
-      }
-      var followHtml = '';
-      if (m.suggestions && m.suggestions.length) {
-        followHtml = '<div class="og-followups">' + m.suggestions.map(function (sg) {
-          return '<button type="button" class="og-followup" data-q="' + escapeHtml(sg) + '">' + escapeHtml(sg) + '</button>';
-        }).join('') + '</div>';
-      }
-      blocks.push('<div class="og-msg bot">' + (m.html || '<p>' + escapeHtml(m.content) + '</p>') + toolsHtml + srcHtml + followHtml + '</div>');
-    });
-    threadEl.innerHTML = blocks.join('\n');
-    typesetMath(threadEl);
-    threadEl.scrollTop = threadEl.scrollHeight;
-  }
 
-  async function sendQuery(text) {
-    var q = String(text || '').trim();
-    if (!q || sendBtn.disabled) return;
-
-    state.messages.push({ role: 'user', content: q });
-    renderThread();
-
-    var liveBubble = document.createElement('div');
-    liveBubble.className = 'og-msg bot';
-    var stepsBox = document.createElement('div');
-    stepsBox.className = 'og-live-steps';
-    stepsBox.innerHTML = '<div class="og-step-row"><span class="og-step-dot"></span><span>Connecting to &#7884;gb&#7885;&#769;n...</span></div>';
-    var streamBody = document.createElement('div');
-    streamBody.className = 'og-stream-body';
-    liveBubble.appendChild(stepsBox);
-    liveBubble.appendChild(streamBody);
-    threadEl.appendChild(liveBubble);
-    threadEl.scrollTop = threadEl.scrollHeight;
-
-    sendBtn.disabled = true;
-    inputEl.value = '';
-
-    var histPayload = state.messages.slice(-25, -1).map(function (m) {
-      return { role: m.role, content: m.content };
-    });
-
-    var stepRows = [];
-    function pushStep(label) {
-      stepRows.forEach(function (r) {
-        var d = r.querySelector('.og-step-dot');
-        if (d) d.classList.add('done');
-      });
-      var row = document.createElement('div');
-      row.className = 'og-step-row';
-      row.innerHTML = '<span class="og-step-dot"></span><span>' + escapeHtml(label) + '</span>';
-      if (stepRows.length === 0) stepsBox.innerHTML = '';
-      stepsBox.appendChild(row);
-      stepRows.push(row);
-      threadEl.scrollTop = threadEl.scrollHeight;
-    }
-
-    var streamedText = '';
-    var finalData = null;
-
-    try {
-      var resp = await fetch('/api/ogbon/stream', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          query: q,
+      function persistChatLocally() {
+        if (!state.saveHistory || !state.messages.length) return;
+        var firstUser = state.messages.find(function (m) { return m.role === 'user'; });
+        var title = firstUser ? firstUser.content.slice(0, 62) : 'Saved Conversation';
+        var entry = {
+          id: state.sessionId,
+          title: title,
           mode: state.mode,
-          session_id: state.sessionId,
-          faculty: facultyEl.value,
-          save_history: state.saveHistory,
-          history: histPayload
-        })
-      });
+          updated_at: new Date().toISOString(),
+          messages: state.messages.slice(-24)
+        };
+        savedChats = savedChats.filter(function (c) { return c.id !== entry.id; });
+        savedChats.unshift(entry);
+        savedChats = savedChats.slice(0, 15);
+        try {
+          localStorage.setItem(HISTORY_KEY, JSON.stringify(savedChats));
+        } catch (e) { }
+        renderHistoryList();
 
-      if (!resp.ok || !resp.body) {
-        var errJson = {};
-        try { errJson = await resp.json(); } catch (e) {}
-        if (resp.status === 401 && errJson.login_required) {
-          window.location.href = errJson.login_url || 'login.html?next=/ogbon.html';
+        if (currentUser) {
+          fetch('/api/ogbon/chats/save', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(entry)
+          }).catch(function () { });
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function typesetMath(container) {
+        if (typeof window.renderMathInElement === 'function') {
+          try {
+            window.renderMathInElement(container, {
+              delimiters: [
+                { left: '$$', right: '$$', display: true },
+                { left: '\\[', right: '\\]', display: true },
+                { left: '\\(', right: '\\)', display: false },
+                { left: '$', right: '$', display: false }
+              ],
+              throwOnError: false
+            });
+          } catch (e) { }
+        }
+      }
+
+      function renderHistoryList() {
+        histCountEl.textContent = String(savedChats.length);
+        if (!savedChats.length) {
+          historyListEl.innerHTML = '<div class="og-hist-empty">No saved conversations yet.</div>';
           return;
         }
-        throw new Error(errJson.error || ('HTTP ' + resp.status));
+        historyListEl.innerHTML = savedChats.map(function (c) {
+          var activeCls = c.id === state.sessionId ? ' active' : '';
+          return '<div class="og-hist-item' + activeCls + '" data-cid="' + escapeHtml(c.id) + '">' +
+            '<span class="og-hist-title" title="' + escapeHtml(c.title) + '">' + escapeHtml(c.title) + '</span>' +
+            '<button type="button" class="og-hist-del" data-del="' + escapeHtml(c.id) + '" aria-label="Delete conversation">&times;</button>' +
+            '</div>';
+        }).join('');
       }
 
-      var reader = resp.body.getReader();
-      var decoder = new TextDecoder('utf-8');
-      var buf = '';
+      function syncModeUI() {
+        Array.prototype.forEach.call(modeListEl.querySelectorAll('.og-mode-btn'), function (b) {
+          b.classList.toggle('active', b.getAttribute('data-mode') === state.mode);
+        });
+        activeModeLabel.textContent = 'Active mode: ' + (MODE_NAMES[state.mode] || 'All-in-One Agent') +
+          (state.saveHistory ? '' : ' • Private Mode (Not Saved)');
+        saveHint.textContent = state.saveHistory
+          ? (currentUser ? 'Synced to your account (max 15 chats) & saved on device.' : 'Stored on your device (0 bytes on server). Turn off for private mode.')
+          : 'Private mode active: this chat will NOT be saved on device or server.';
+      }
 
-      while (true) {
-        var chunk = await reader.read();
-        if (chunk.done) break;
-        buf += decoder.decode(chunk.value, { stream: true });
-        var parts = buf.split('\n\n');
-        buf = parts.pop();
-        for (var i = 0; i < parts.length; i++) {
-          var line = parts[i].trim();
-          if (!line.startsWith('data:')) continue;
-          var ev = null;
-          try { ev = JSON.parse(line.slice(5).trim()); } catch (e) { continue; }
-          if (ev.type === 'step') {
-            pushStep(ev.label || 'Thinking...');
-          } else if (ev.type === 'token') {
-            if (!streamedText) {
-              stepRows.forEach(function (r) {
-                var d = r.querySelector('.og-step-dot');
-                if (d) d.classList.add('done');
-              });
-            }
-            streamedText += ev.text || '';
-            streamBody.textContent = streamedText;
-            threadEl.scrollTop = threadEl.scrollHeight;
-          } else if (ev.type === 'done') {
-            finalData = ev;
-          } else if (ev.type === 'error') {
-            throw new Error(ev.error || 'Agent error');
+      function renderThread() {
+        if (!state.messages.length) {
+          threadEl.innerHTML = [
+            '<div class="og-welcome">',
+            '  <h3>Welcome to &#7884;gb&#7885;&#769;n &mdash; UNILAG Library Intelligence</h3>',
+            '  <p>Ask naturally in plain English or Pidgin, request worked equations with visual diagrams, explore UNILAG theses and OpenAlex papers, or find accredited journals across all 19 faculties.</p>',
+            '  <div class="og-prompts-grid">',
+            '    <button type="button" class="og-prompt-chip" data-m="study" data-q="Explain Thevenin\'s theorem with a clear circuit diagram, worked numerical example, and 2 self-test questions.">',
+            '      <small>Math &amp; Visual Diagram</small>',
+            '      <span>Th&eacute;venin&rsquo;s theorem with SVG circuit &amp; worked math</span>',
+            '    </button>',
+            '    <button type="button" class="og-prompt-chip" data-m="auto" data-q="I want to borrow a book from UNILAG Main Library, how do I go about it?">',
+            '      <small>Library Policy &amp; Loans</small>',
+            '      <span>How to borrow a book, loan limits &amp; overdue fines</span>',
+            '    </button>',
+            '    <button type="button" class="og-prompt-chip" data-m="auto" data-q="Find UNILAG theses and peer-reviewed papers on urban flooding in Lagos.">',
+            '      <small>UNILAG Repository &amp; OpenAlex</small>',
+            '      <span>UNILAG theses + global research on Lagos flooding</span>',
+            '    </button>',
+            '    <button type="button" class="og-prompt-chip" data-m="publish" data-q="Recommend Q1 Scopus or AJOL accredited journals for renewable energy engineering.">',
+            '      <small>Where to Publish</small>',
+            '      <span>Top accredited Scopus &amp; AJOL journals with metrics</span>',
+            '    </button>',
+            '  </div>',
+            '</div>'
+          ].join('\n');
+          return;
+        }
+
+        var blocks = [];
+        state.messages.forEach(function (m) {
+          if (m.role === 'user') {
+            blocks.push('<div class="og-msg user">' + escapeHtml(m.content) + '</div>');
+            return;
           }
+          var toolsHtml = '';
+          if ((m.tools && m.tools.length) || m.elapsed_ms) {
+            var pills = (m.tools || []).map(function (t) {
+              return '<span class="og-tool-pill">' + escapeHtml(TOOL_NAMES[t] || t) + '</span>';
+            }).join('');
+            var timing = m.elapsed_ms ? '<span class="og-time-pill">' + (m.elapsed_ms / 1000).toFixed(2) + 's</span>' : '';
+            toolsHtml = '<div class="og-meta-bar">' + pills + timing + '</div>';
+          }
+          var srcHtml = '';
+          if (m.sources && m.sources.length) {
+            srcHtml = '<div class="og-sources">' + m.sources.map(function (s) {
+              var target = s.url && /^https?:\/\//i.test(s.url) ? ' target="_blank" rel="noopener noreferrer"' : '';
+              var href = s.url ? escapeHtml(s.url) : '#';
+              return '<a class="og-source-card" href="' + href + '"' + target + '>' +
+                '<div class="og-source-type">' + escapeHtml(s.type || 'Source') + '</div>' +
+                '<div class="og-source-title">' + escapeHtml(s.title || '') + '</div>' +
+                (s.meta ? '<div class="og-source-meta">' + escapeHtml(s.meta) + '</div>' : '') +
+                '</a>';
+            }).join('') + '</div>';
+          }
+          var followHtml = '';
+          if (m.suggestions && m.suggestions.length) {
+            followHtml = '<div class="og-followups">' + m.suggestions.map(function (sg) {
+              return '<button type="button" class="og-followup" data-q="' + escapeHtml(sg) + '">' + escapeHtml(sg) + '</button>';
+            }).join('') + '</div>';
+          }
+          blocks.push('<div class="og-msg bot">' + (m.html || '<p>' + escapeHtml(m.content) + '</p>') + toolsHtml + srcHtml + followHtml + '</div>');
+        });
+        threadEl.innerHTML = blocks.join('\n');
+        typesetMath(threadEl);
+        threadEl.scrollTop = threadEl.scrollHeight;
+      }
+
+      async function sendQuery(text) {
+        var q = String(text || '').trim();
+        if (!q || sendBtn.disabled) return;
+
+        state.messages.push({ role: 'user', content: q });
+        renderThread();
+
+        var liveBubble = document.createElement('div');
+        liveBubble.className = 'og-msg bot';
+        var stepsBox = document.createElement('div');
+        stepsBox.className = 'og-live-steps';
+        stepsBox.innerHTML = '<div class="og-step-row"><span class="og-step-dot"></span><span>Connecting to &#7884;gb&#7885;&#769;n...</span></div>';
+        var streamBody = document.createElement('div');
+        streamBody.className = 'og-stream-body';
+        liveBubble.appendChild(stepsBox);
+        liveBubble.appendChild(streamBody);
+        threadEl.appendChild(liveBubble);
+        threadEl.scrollTop = threadEl.scrollHeight;
+
+        sendBtn.disabled = true;
+        inputEl.value = '';
+
+        var histPayload = state.messages.slice(-25, -1).map(function (m) {
+          return { role: m.role, content: m.content };
+        });
+
+        var stepRows = [];
+        function pushStep(label) {
+          stepRows.forEach(function (r) {
+            var d = r.querySelector('.og-step-dot');
+            if (d) d.classList.add('done');
+          });
+          var row = document.createElement('div');
+          row.className = 'og-step-row';
+          row.innerHTML = '<span class="og-step-dot"></span><span>' + escapeHtml(label) + '</span>';
+          if (stepRows.length === 0) stepsBox.innerHTML = '';
+          stepsBox.appendChild(row);
+          stepRows.push(row);
+          threadEl.scrollTop = threadEl.scrollHeight;
+        }
+
+        var streamedText = '';
+        var finalData = null;
+
+        try {
+          var resp = await fetch('/api/ogbon/stream', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              query: q,
+              mode: state.mode,
+              session_id: state.sessionId,
+              faculty: facultyEl.value,
+              save_history: state.saveHistory,
+              history: histPayload
+            })
+          });
+
+          if (!resp.ok || !resp.body) {
+            var errJson = {};
+            try { errJson = await resp.json(); } catch (e) { }
+            if (resp.status === 401 && errJson.login_required) {
+              window.location.href = errJson.login_url || 'login.html?next=/ogbon.html';
+              return;
+            }
+            throw new Error(errJson.error || ('HTTP ' + resp.status));
+          }
+
+          var reader = resp.body.getReader();
+          var decoder = new TextDecoder('utf-8');
+          var buf = '';
+
+          while (true) {
+            var chunk = await reader.read();
+            if (chunk.done) break;
+            buf += decoder.decode(chunk.value, { stream: true });
+            var parts = buf.split('\n\n');
+            buf = parts.pop();
+            for (var i = 0; i < parts.length; i++) {
+              var line = parts[i].trim();
+              if (!line.startsWith('data:')) continue;
+              var ev = null;
+              try { ev = JSON.parse(line.slice(5).trim()); } catch (e) { continue; }
+              if (ev.type === 'step') {
+                pushStep(ev.label || 'Thinking...');
+              } else if (ev.type === 'token') {
+                if (!streamedText) {
+                  stepRows.forEach(function (r) {
+                    var d = r.querySelector('.og-step-dot');
+                    if (d) d.classList.add('done');
+                  });
+                }
+                streamedText += ev.text || '';
+                streamBody.textContent = streamedText;
+                threadEl.scrollTop = threadEl.scrollHeight;
+              } else if (ev.type === 'done') {
+                finalData = ev;
+              } else if (ev.type === 'error') {
+                throw new Error(ev.error || 'Agent error');
+              }
+            }
+          }
+
+          if (!finalData) throw new Error('Stream ended unexpectedly');
+          if (finalData.session_id) state.sessionId = finalData.session_id;
+          var toolsList = (finalData.tools_used || []).slice();
+          if (finalData.compacted) toolsList.push('Context Auto-Compacted');
+          state.messages.push({
+            role: 'assistant',
+            content: finalData.reply_markdown || streamedText,
+            html: finalData.reply_html || '',
+            tools: toolsList,
+            sources: finalData.sources || [],
+            suggestions: finalData.suggestions || [],
+            elapsed_ms: finalData.elapsed_ms || 0
+          });
+          persistChatLocally();
+        } catch (err) {
+          state.messages.push({
+            role: 'assistant',
+            content: 'Error: ' + err.message,
+            html: '<p>Unable to complete request: ' + escapeHtml(err.message) + '</p>',
+            tools: []
+          });
+        } finally {
+          sendBtn.disabled = false;
+          renderThread();
+          inputEl.focus();
         }
       }
 
-      if (!finalData) throw new Error('Stream ended unexpectedly');
-      if (finalData.session_id) state.sessionId = finalData.session_id;
-      var toolsList = (finalData.tools_used || []).slice();
-      if (finalData.compacted) toolsList.push('Context Auto-Compacted');
-      state.messages.push({
-        role: 'assistant',
-        content: finalData.reply_markdown || streamedText,
-        html: finalData.reply_html || '',
-        tools: toolsList,
-        sources: finalData.sources || [],
-        suggestions: finalData.suggestions || [],
-        elapsed_ms: finalData.elapsed_ms || 0
+      modeListEl.addEventListener('click', function (e) {
+        var btn = e.target.closest('.og-mode-btn');
+        if (!btn) return;
+        state.mode = btn.getAttribute('data-mode') || 'auto';
+        savePrefs();
+        syncModeUI();
       });
-      persistChatLocally();
-    } catch (err) {
-      state.messages.push({
-        role: 'assistant',
-        content: 'Error: ' + err.message,
-        html: '<p>Unable to complete request: ' + escapeHtml(err.message) + '</p>',
-        tools: []
+
+      saveToggle.addEventListener('change', function () {
+        state.saveHistory = !!saveToggle.checked;
+        savePrefs();
+        syncModeUI();
+        if (state.saveHistory && state.messages.length) {
+          persistChatLocally();
+        }
       });
-    } finally {
-      sendBtn.disabled = false;
-      renderThread();
-      inputEl.focus();
-    }
-  }
 
-  modeListEl.addEventListener('click', function (e) {
-    var btn = e.target.closest('.og-mode-btn');
-    if (!btn) return;
-    state.mode = btn.getAttribute('data-mode') || 'auto';
-    savePrefs();
-    syncModeUI();
-  });
+      historyListEl.addEventListener('click', function (e) {
+        var delBtn = e.target.closest('.og-hist-del');
+        if (delBtn) {
+          var did = delBtn.getAttribute('data-del');
+          savedChats = savedChats.filter(function (c) { return c.id !== did; });
+          try { localStorage.setItem(HISTORY_KEY, JSON.stringify(savedChats)); } catch (ex) { }
+          if (currentUser) {
+            fetch('/api/ogbon/chats/delete', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: did })
+            }).catch(function () { });
+          }
+          if (state.sessionId === did) {
+            state.sessionId = newSid();
+            state.messages = [];
+            renderThread();
+          }
+          renderHistoryList();
+          return;
+        }
+        var item = e.target.closest('.og-hist-item');
+        if (!item) return;
+        var cid = item.getAttribute('data-cid');
+        var found = savedChats.find(function (c) { return c.id === cid; });
+        if (found) {
+          state.sessionId = found.id;
+          state.mode = found.mode || 'auto';
+          state.messages = (found.messages || []).slice();
+          syncModeUI();
+          renderHistoryList();
+          renderThread();
+        }
+      });
 
-  saveToggle.addEventListener('change', function () {
-    state.saveHistory = !!saveToggle.checked;
-    savePrefs();
-    syncModeUI();
-    if (state.saveHistory && state.messages.length) {
-      persistChatLocally();
-    }
-  });
+      threadEl.addEventListener('click', function (e) {
+        var starter = e.target.closest('.og-prompt-chip');
+        if (starter) {
+          var m = starter.getAttribute('data-m');
+          if (m) { state.mode = m; syncModeUI(); }
+          sendQuery(starter.getAttribute('data-q'));
+          return;
+        }
+        var follow = e.target.closest('.og-followup');
+        if (follow) sendQuery(follow.getAttribute('data-q'));
+      });
 
-  historyListEl.addEventListener('click', function (e) {
-    var delBtn = e.target.closest('.og-hist-del');
-    if (delBtn) {
-      var did = delBtn.getAttribute('data-del');
-      savedChats = savedChats.filter(function (c) { return c.id !== did; });
-      try { localStorage.setItem(HISTORY_KEY, JSON.stringify(savedChats)); } catch (ex) {}
-      if (currentUser) {
-        fetch('/api/ogbon/chats/delete', {
+      composerEl.addEventListener('submit', function (e) {
+        e.preventDefault();
+        sendQuery(inputEl.value);
+      });
+
+      inputEl.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          sendQuery(inputEl.value);
+        }
+      });
+
+      clearBtn.addEventListener('click', function () {
+        var oldSid = state.sessionId;
+        state.messages = [];
+        state.sessionId = newSid();
+        renderHistoryList();
+        renderThread();
+        fetch('/api/ogbon/clear', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: did })
-        }).catch(function () {});
-      }
-      if (state.sessionId === did) {
-        state.sessionId = newSid();
-        state.messages = [];
-        renderThread();
-      }
-      renderHistoryList();
-      return;
-    }
-    var item = e.target.closest('.og-hist-item');
-    if (!item) return;
-    var cid = item.getAttribute('data-cid');
-    var found = savedChats.find(function (c) { return c.id === cid; });
-    if (found) {
-      state.sessionId = found.id;
-      state.mode = found.mode || 'auto';
-      state.messages = (found.messages || []).slice();
+          body: JSON.stringify({ session_id: oldSid })
+        }).catch(function () { });
+      });
+
+      // Load authenticated patron + synced saved chats
+      fetch('/api/auth/me')
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          if (res && res.authenticated && res.user) {
+            currentUser = res.user;
+            if (topAuthLink) topAuthLink.textContent = currentUser.full_name.split(' ')[0];
+            if (currentUser.faculty && facultyEl) {
+              Array.prototype.forEach.call(facultyEl.options, function (opt) {
+                if (opt.value.toLowerCase() === currentUser.faculty.toLowerCase()) {
+                  facultyEl.value = opt.value;
+                }
+              });
+            }
+            accountCardEl.innerHTML =
+              '<div><strong>' + escapeHtml(currentUser.full_name) + '</strong><br>' +
+              '<span style="font-size:11px;color:#6b6058">' +
+              escapeHtml(currentUser.matric_number || currentUser.account_type) + ' &bull; ' +
+              escapeHtml(currentUser.account_type === 'UNILAG' ? 'UNILAG Verified' : 'External Patron') +
+              '</span></div><a href="login.html">Account</a>';
+            syncModeUI();
+            return fetch('/api/ogbon/chats').then(function (r2) { return r2.json(); });
+          }
+          return null;
+        })
+        .then(function (chatRes) {
+          if (chatRes && Array.isArray(chatRes.chats) && chatRes.chats.length) {
+            var merged = {};
+            savedChats.forEach(function (c) { merged[c.id] = c; });
+            chatRes.chats.forEach(function (c) { merged[c.id] = c; });
+            savedChats = Object.keys(merged).map(function (k) { return merged[k]; })
+              .sort(function (a, b) { return String(b.updated_at || '').localeCompare(String(a.updated_at || '')); })
+              .slice(0, 15);
+            try { localStorage.setItem(HISTORY_KEY, JSON.stringify(savedChats)); } catch (e) { }
+            renderHistoryList();
+          }
+        })
+        .catch(function () { });
+
+      // Track visit to Ogbon workspace
+      fetch('/api/activity/track', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'PAGE_VIEW', page: 'ogbon.html', detail: 'Opened Ogbon AI Workspace' })
+      }).catch(function () { });
+
       syncModeUI();
       renderHistoryList();
       renderThread();
-    }
-  });
-
-  threadEl.addEventListener('click', function (e) {
-    var starter = e.target.closest('.og-prompt-chip');
-    if (starter) {
-      var m = starter.getAttribute('data-m');
-      if (m) { state.mode = m; syncModeUI(); }
-      sendQuery(starter.getAttribute('data-q'));
-      return;
-    }
-    var follow = e.target.closest('.og-followup');
-    if (follow) sendQuery(follow.getAttribute('data-q'));
-  });
-
-  composerEl.addEventListener('submit', function (e) {
-    e.preventDefault();
-    sendQuery(inputEl.value);
-  });
-
-  inputEl.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      sendQuery(inputEl.value);
-    }
-  });
-
-  clearBtn.addEventListener('click', function () {
-    var oldSid = state.sessionId;
-    state.messages = [];
-    state.sessionId = newSid();
-    renderHistoryList();
-    renderThread();
-    fetch('/api/ogbon/clear', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ session_id: oldSid })
-    }).catch(function () {});
-  });
-
-  // Load authenticated patron + synced saved chats
-  fetch('/api/auth/me')
-    .then(function (r) { return r.json(); })
-    .then(function (res) {
-      if (res && res.authenticated && res.user) {
-        currentUser = res.user;
-        if (topAuthLink) topAuthLink.textContent = currentUser.full_name.split(' ')[0];
-        if (currentUser.faculty && facultyEl) {
-          Array.prototype.forEach.call(facultyEl.options, function (opt) {
-            if (opt.value.toLowerCase() === currentUser.faculty.toLowerCase()) {
-              facultyEl.value = opt.value;
-            }
-          });
-        }
-        accountCardEl.innerHTML =
-          '<div><strong>' + escapeHtml(currentUser.full_name) + '</strong><br>' +
-          '<span style="font-size:11px;color:#6b6058">' +
-          escapeHtml(currentUser.matric_number || currentUser.account_type) + ' &bull; ' +
-          escapeHtml(currentUser.account_type === 'UNILAG' ? 'UNILAG Verified' : 'External Patron') +
-          '</span></div><a href="login.html">Account</a>';
-        syncModeUI();
-        return fetch('/api/ogbon/chats').then(function (r2) { return r2.json(); });
-      }
-      return null;
-    })
-    .then(function (chatRes) {
-      if (chatRes && Array.isArray(chatRes.chats) && chatRes.chats.length) {
-        var merged = {};
-        savedChats.forEach(function (c) { merged[c.id] = c; });
-        chatRes.chats.forEach(function (c) { merged[c.id] = c; });
-        savedChats = Object.keys(merged).map(function (k) { return merged[k]; })
-          .sort(function (a, b) { return String(b.updated_at || '').localeCompare(String(a.updated_at || '')); })
-          .slice(0, 15);
-        try { localStorage.setItem(HISTORY_KEY, JSON.stringify(savedChats)); } catch (e) {}
-        renderHistoryList();
-      }
-    })
-    .catch(function () {});
-
-  // Track visit to Ogbon workspace
-  fetch('/api/activity/track', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'PAGE_VIEW', page: 'ogbon.html', detail: 'Opened Ogbon AI Workspace' })
-  }).catch(function () {});
-
-  syncModeUI();
-  renderHistoryList();
-  renderThread();
-});
-</script>
+    });
+  </script>
 </body>
+
 </html>

@@ -451,7 +451,9 @@
               <div class="af-field">
                 <label for="liPass" style="display:flex;justify-content:space-between;align-items:center">
                   <span>Password</span>
-                  <button type="button" id="openForgotBtn" style="background:none;border:none;color:#6C0000;font-size:12px;font-weight:600;cursor:pointer;padding:0;text-decoration:underline">Forgot password?</button>
+                  <button type="button" id="openForgotBtn"
+                    style="background:none;border:none;color:#6C0000;font-size:12px;font-weight:600;cursor:pointer;padding:0;text-decoration:underline">Forgot
+                    password?</button>
                 </label>
                 <input id="liPass" type="password" required placeholder="Enter your password"
                   autocomplete="current-password">
@@ -535,9 +537,12 @@
                   <input id="suChalAns" type="text" required placeholder="Type answer" autocomplete="off">
                 </div>
               </div>
-              <label style="display:flex;gap:8px;align-items:flex-start;font-size:12px;color:#4a3f37;line-height:1.45;cursor:pointer">
+              <label
+                style="display:flex;gap:8px;align-items:flex-start;font-size:12px;color:#4a3f37;line-height:1.45;cursor:pointer">
                 <input id="suConsent" type="checkbox" required style="margin-top:2px;accent-color:#6C0000">
-                <span>I agree to the <a href="privacy.html" target="_blank" style="color:#6C0000;font-weight:600">Privacy Policy &amp; Terms (NDPA 2023)</a>, including security IP logging and acceptable use of UNILAG Library e-resources.</span>
+                <span>I agree to the <a href="privacy.html" target="_blank"
+                    style="color:#6C0000;font-weight:600">Privacy Policy &amp; Terms (NDPA 2023)</a>, including security
+                  IP logging and acceptable use of UNILAG Library e-resources.</span>
               </label>
               <button type="submit" class="af-btn" id="suBtn">Create UNILAG Account</button>
             </form>
@@ -583,9 +588,12 @@
                   <input id="exChalAns" type="text" required placeholder="Type answer" autocomplete="off">
                 </div>
               </div>
-              <label style="display:flex;gap:8px;align-items:flex-start;font-size:12px;color:#4a3f37;line-height:1.45;cursor:pointer">
+              <label
+                style="display:flex;gap:8px;align-items:flex-start;font-size:12px;color:#4a3f37;line-height:1.45;cursor:pointer">
                 <input id="exConsent" type="checkbox" required style="margin-top:2px;accent-color:#6C0000">
-                <span>I agree to the <a href="privacy.html" target="_blank" style="color:#6C0000;font-weight:600">Privacy Policy &amp; Terms (NDPA 2023)</a>, external registry logging, and non-commercial research use.</span>
+                <span>I agree to the <a href="privacy.html" target="_blank"
+                    style="color:#6C0000;font-weight:600">Privacy Policy &amp; Terms (NDPA 2023)</a>, external registry
+                  logging, and non-commercial research use.</span>
               </label>
               <button type="submit" class="af-btn" id="exBtn" style="background:#8a6209">Create External Patron
                 Account</button>
@@ -611,7 +619,8 @@
 
             <!-- 5. FORGOT & RESET PASSWORD FORM -->
             <form class="auth-form" id="forgotForm" autocomplete="on">
-              <div class="af-head-tag unilag">Password Recovery &bull; 6-Digit Reset Code via library@unilag.edu.ng</div>
+              <div class="af-head-tag unilag">Password Recovery &bull; 6-Digit Reset Code via library@unilag.edu.ng
+              </div>
               <div id="fpStep1">
                 <div class="af-field">
                   <label for="fpEmail">Registered Email Address</label>
@@ -631,8 +640,10 @@
                     <input id="fpChalAns" type="text" placeholder="Type answer" autocomplete="off">
                   </div>
                 </div>
-                <button type="button" class="af-btn" id="fpSendBtn" style="margin-top:12px">Send 6-Digit Reset Code</button>
-                <button type="button" class="af-refresh" id="fpHaveCodeBtn" style="width:100%;padding:9px;margin-top:8px">I already have a reset code</button>
+                <button type="button" class="af-btn" id="fpSendBtn" style="margin-top:12px">Send 6-Digit Reset
+                  Code</button>
+                <button type="button" class="af-refresh" id="fpHaveCodeBtn"
+                  style="width:100%;padding:9px;margin-top:8px">I already have a reset code</button>
               </div>
               <div id="fpStep2" style="display:none;flex-direction:column;gap:12px">
                 <div class="af-field">
@@ -641,20 +652,25 @@
                 </div>
                 <div class="af-field">
                   <label for="rpCode">6-Digit Reset Code</label>
-                  <input id="rpCode" type="text" maxlength="6" pattern="[0-9]{6}" placeholder="123456" autocomplete="one-time-code">
+                  <input id="rpCode" type="text" maxlength="6" pattern="[0-9]{6}" placeholder="123456"
+                    autocomplete="one-time-code">
                 </div>
                 <div class="af-field">
                   <label for="rpPass">New Strong Password (min 8 chars, upper, lower &amp; number)</label>
-                  <input id="rpPass" type="password" minlength="8" placeholder="Create new password" autocomplete="new-password">
+                  <input id="rpPass" type="password" minlength="8" placeholder="Create new password"
+                    autocomplete="new-password">
                 </div>
                 <button type="submit" class="af-btn" id="rpSubmitBtn">Reset Password &amp; Sign In</button>
-                <button type="button" class="af-refresh" id="fpBackStep1Btn" style="width:100%;padding:9px">Request a new code</button>
+                <button type="button" class="af-refresh" id="fpBackStep1Btn" style="width:100%;padding:9px">Request a
+                  new code</button>
               </div>
-              <button type="button" class="af-refresh" id="fpCancelBtn" style="width:100%;padding:8px">Back to Sign In</button>
+              <button type="button" class="af-refresh" id="fpCancelBtn" style="width:100%;padding:8px">Back to Sign
+                In</button>
             </form>
           </div>
           <div style="margin-top:14px;text-align:center;font-size:12px;color:#6b5f56">
-            Protected under NDPA 2023 &bull; <a href="privacy.html" style="color:#6C0000;font-weight:600">Privacy Policy &amp; Terms</a>
+            Protected under NDPA 2023 &bull; <a href="privacy.html" style="color:#6C0000;font-weight:600">Privacy Policy
+              &amp; Terms</a>
           </div>
         </div>
       </div>

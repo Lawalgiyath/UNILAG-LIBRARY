@@ -792,7 +792,8 @@
           stroke-width="2">
           <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
         </svg>
-        Security Sentinel <span class="tab-badge" id="sentinelPendingBadge" style="background:#B91C1C;color:#fff">0</span>
+        Security Sentinel <span class="tab-badge" id="sentinelPendingBadge"
+          style="background:#B91C1C;color:#fff">0</span>
       </button>
     </div>
 
@@ -1118,7 +1119,8 @@ DJ igpublish.com</pre>
         </div>
         <div class="data-card" style="padding:14px">
           <div class="mono" style="font-size:0.72rem;color:rgba(13,11,10,0.55)">SECRET VAULT ISOLATION</div>
-          <div id="senVaultStatus" style="font-size:0.9rem;font-weight:700;margin-top:6px;color:#1B5E20">Checking...</div>
+          <div id="senVaultStatus" style="font-size:0.9rem;font-weight:700;margin-top:6px;color:#1B5E20">Checking...
+          </div>
         </div>
         <div class="data-card" style="padding:14px">
           <div class="mono" style="font-size:0.72rem;color:rgba(13,11,10,0.55)">RAM SESSION CACHE (0 DB HITS)</div>
@@ -1127,25 +1129,35 @@ DJ igpublish.com</pre>
       </div>
 
       <div class="data-card" style="border-left:4px solid #6C0000;margin-bottom:16px">
-        <h3 style="font-family:var(--serif);font-size:1.35rem;margin-bottom:6px;color:#6C0000">Hardcoded Red-Line Guardrails (Actions Sentinel Must NEVER Execute Autonomously)</h3>
-        <p style="font-size:0.84rem;color:rgba(13,11,10,0.7);margin-bottom:10px">Security Sentinel blocks individual malicious payloads (SQLi, path traversal, prompt injection) immediately, but all high-impact actions below require explicit Staff Admin approval right here:</p>
-        <ul id="senForbiddenList" style="margin:0;padding-left:20px;font-size:0.84rem;line-height:1.65;color:#2b2119"></ul>
+        <h3 style="font-family:var(--serif);font-size:1.35rem;margin-bottom:6px;color:#6C0000">Hardcoded Red-Line
+          Guardrails (Actions Sentinel Must NEVER Execute Autonomously)</h3>
+        <p style="font-size:0.84rem;color:rgba(13,11,10,0.7);margin-bottom:10px">Security Sentinel blocks individual
+          malicious payloads (SQLi, path traversal, prompt injection) immediately, but all high-impact actions below
+          require explicit Staff Admin approval right here:</p>
+        <ul id="senForbiddenList" style="margin:0;padding-left:20px;font-size:0.84rem;line-height:1.65;color:#2b2119">
+        </ul>
       </div>
 
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+      <div
+        style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
         <h3 style="font-family:var(--serif);font-size:1.45rem;margin:0">Pending &amp; Recent Approval Requests</h3>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn-sm" style="background:#6C0000;color:#fff;padding:8px 14px" id="senAuditBtn" onclick="runAiSecurityAudit()">Run Advisory AI Threat Audit</button>
-          <button class="btn-sm" style="background:#fff;border:1px solid var(--line);padding:8px 14px" onclick="loadSecuritySentinel()">Refresh Sentinel</button>
+          <button class="btn-sm" style="background:#6C0000;color:#fff;padding:8px 14px" id="senAuditBtn"
+            onclick="runAiSecurityAudit()">Run Advisory AI Threat Audit</button>
+          <button class="btn-sm" style="background:#fff;border:1px solid var(--line);padding:8px 14px"
+            onclick="loadSecuritySentinel()">Refresh Sentinel</button>
         </div>
       </div>
-      <div id="senAuditBox" class="data-card" style="display:none;background:#FAF7F0;border:1px solid rgba(197,155,39,0.45);margin-bottom:16px;white-space:pre-wrap;font-size:0.86rem;line-height:1.6"></div>
+      <div id="senAuditBox" class="data-card"
+        style="display:none;background:#FAF7F0;border:1px solid rgba(197,155,39,0.45);margin-bottom:16px;white-space:pre-wrap;font-size:0.86rem;line-height:1.6">
+      </div>
       <div id="senApprovalsList" style="margin-bottom:20px"></div>
 
       <h3 style="font-family:var(--serif);font-size:1.35rem;margin:16px 0 10px">Approved IP Bans</h3>
       <div id="senBansList" style="margin-bottom:20px"></div>
 
-      <h3 style="font-family:var(--serif);font-size:1.35rem;margin:16px 0 10px">Recent Security &amp; Intrusion Events</h3>
+      <h3 style="font-family:var(--serif);font-size:1.35rem;margin:16px 0 10px">Recent Security &amp; Intrusion Events
+      </h3>
       <div id="senThreatsList"></div>
     </div>
   </main>
@@ -1316,7 +1328,7 @@ DJ igpublish.com</pre>
           showDashboard();
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     async function handleLogin(e) {
       e.preventDefault();
@@ -1352,7 +1364,7 @@ DJ igpublish.com</pre>
     }
 
     async function handleLogout() {
-      await fetch('/api/admin/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
+      await fetch('/api/admin/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => { });
       location.reload();
     }
 
@@ -2399,8 +2411,8 @@ DJ igpublish.com</pre>
         document.getElementById('senApprovalsList').innerHTML = !apps.length
           ? '<div class="data-card" style="text-align:center;color:rgba(13,11,10,0.55)">No pending or historical Security Sentinel approval requests.</div>'
           : apps.map(a => {
-              const cls = a.status === 'PENDING' ? 'badge-pending' : (a.status === 'APPROVED' ? 'badge-declined' : 'badge-approved');
-              return `
+            const cls = a.status === 'PENDING' ? 'badge-pending' : (a.status === 'APPROVED' ? 'badge-declined' : 'badge-approved');
+            return `
                 <div class="data-card">
                   <div class="dc-top">
                     <div>
@@ -2419,7 +2431,7 @@ DJ igpublish.com</pre>
                       <button class="btn-sm btn-approve" onclick="resolveSentinelProposal(${a.id}, 'REJECT')">Dismiss / False Positive</button>
                     </div>` : ''}
                 </div>`;
-            }).join('');
+          }).join('');
 
         const bans = d.blocked_ips || [];
         document.getElementById('senBansList').innerHTML = !bans.length
@@ -2475,7 +2487,7 @@ DJ igpublish.com</pre>
           body: JSON.stringify({ ip_address: ip })
         });
         if (res.ok) loadSecuritySentinel();
-      } catch (e) {}
+      } catch (e) { }
     }
 
     async function runAiSecurityAudit() {
