@@ -1853,7 +1853,7 @@ def analyze_security_threats(threats, blocked_ips, pending_approvals):
         '1. Overall Threat Level (LOW / ELEVATED / HIGH)\n'
         '2. Key Attack Patterns Detected (e.g. prompt injection, SQLi/secret probes, brute force, bot bursts, or normal campus traffic)\n'
         '3. Specific Recommendations on any Pending Approvals (clearly flag whether an IP looks like a shared campus NAT or a single malicious bot before recommending Approve vs Dismiss).\n'
-        'Keep it concise, crisp, and actionable. No emojis.\n\n'
+        'Keep it concise, crisp, and actionable. No emojis and no em/en dashes (use hyphens or colons).\n\n'
         + json.dumps(summary_payload, ensure_ascii=False)[:7000]
     )
     res, model = _groq_request_json(
@@ -1865,15 +1865,16 @@ def analyze_security_threats(threats, blocked_ips, pending_approvals):
                 {'role': 'user', 'content': prompt}
             ],
             'temperature': 0.2,
-            'max_tokens': 900
+            'max_tokens': 1100
         },
         timeout=20
     )
     if res and (res.get('choices') or []):
         txt = _redact_secrets(_strip_think_tags(((res['choices'][0].get('message') or {}).get('content') or '')), cfg.get('secrets'))
+        txt = txt.replace('\u2014', '-').replace('\u2013', '-')
         if txt:
-            return {'analysis': txt, 'model': model}
-    return {'analysis': 'AI threat analysis temporarily unavailable. Please inspect the pending approvals and threat table directly.'}
+            return {'analysis': txt, 'analysis_html': markdown_to_html(txt), 'model': model}
+    return {'analysis': 'AI threat analysis temporarily unavailable. Please inspect the pending approvals and threat table directly.', 'analysis_html': '<p>AI threat analysis temporarily unavailable. Please inspect the pending approvals and threat table directly.</p>'}
 
 
 def get_status():
