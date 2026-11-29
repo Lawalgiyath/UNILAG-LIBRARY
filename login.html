@@ -189,6 +189,30 @@
       background: #fff;
     }
 
+    .af-pw-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .af-pw-wrap input {
+      width: 100%;
+      padding-right: 64px;
+    }
+
+    .af-pw-toggle {
+      position: absolute;
+      right: 8px;
+      background: #fff;
+      border: 1px solid rgba(108, 0, 0, 0.22);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #6C0000;
+      cursor: pointer;
+    }
+
     .af-row {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -455,8 +479,11 @@
                     style="background:none;border:none;color:#6C0000;font-size:12px;font-weight:600;cursor:pointer;padding:0;text-decoration:underline">Forgot
                     password?</button>
                 </label>
-                <input id="liPass" type="password" required placeholder="Enter your password"
-                  autocomplete="current-password">
+                <div class="af-pw-wrap">
+                  <input id="liPass" type="password" required placeholder="Enter your password"
+                    autocomplete="current-password">
+                  <button type="button" class="af-pw-toggle" data-pw="liPass">Show</button>
+                </div>
               </div>
               <div class="af-hp" aria-hidden="true">
                 <label for="liHp">Website</label>
@@ -520,8 +547,11 @@
               </div>
               <div class="af-field">
                 <label for="suPass">Password (min 8 chars, upper, lower &amp; number)</label>
-                <input id="suPass" type="password" required minlength="8" placeholder="Create a strong password"
-                  autocomplete="new-password">
+                <div class="af-pw-wrap">
+                  <input id="suPass" type="password" required minlength="8" placeholder="Create a strong password"
+                    autocomplete="new-password">
+                  <button type="button" class="af-pw-toggle" data-pw="suPass">Show</button>
+                </div>
               </div>
               <div class="af-hp" aria-hidden="true">
                 <label for="suHp">Website</label>
@@ -571,8 +601,11 @@
               </div>
               <div class="af-field">
                 <label for="exPass">Password (min 8 chars, upper, lower &amp; number)</label>
-                <input id="exPass" type="password" required minlength="8" placeholder="Create a strong password"
-                  autocomplete="new-password">
+                <div class="af-pw-wrap">
+                  <input id="exPass" type="password" required minlength="8" placeholder="Create a strong password"
+                    autocomplete="new-password">
+                  <button type="button" class="af-pw-toggle" data-pw="exPass">Show</button>
+                </div>
               </div>
               <div class="af-hp" aria-hidden="true">
                 <label for="exHp">Website</label>
@@ -624,7 +657,7 @@
               <div id="fpStep1">
                 <div class="af-field">
                   <label for="fpEmail">Registered Email Address</label>
-                  <input id="fpEmail" type="email" required placeholder="you@live.unilag.edu.ng">
+                  <input id="fpEmail" type="email" placeholder="you@live.unilag.edu.ng">
                 </div>
                 <div class="af-hp" aria-hidden="true">
                   <label for="fpHp">Website</label>
@@ -657,8 +690,11 @@
                 </div>
                 <div class="af-field">
                   <label for="rpPass">New Strong Password (min 8 chars, upper, lower &amp; number)</label>
-                  <input id="rpPass" type="password" minlength="8" placeholder="Create new password"
-                    autocomplete="new-password">
+                  <div class="af-pw-wrap">
+                    <input id="rpPass" type="password" minlength="8" placeholder="Create new password"
+                      autocomplete="new-password">
+                    <button type="button" class="af-pw-toggle" data-pw="rpPass">Show</button>
+                  </div>
                 </div>
                 <button type="submit" class="af-btn" id="rpSubmitBtn">Reset Password &amp; Sign In</button>
                 <button type="button" class="af-refresh" id="fpBackStep1Btn" style="width:100%;padding:9px">Request a
@@ -722,6 +758,16 @@
 
       Array.prototype.forEach.call(document.querySelectorAll('.auth-tab'), function (b) {
         b.addEventListener('click', function () { switchTab(b.getAttribute('data-tab')); });
+      });
+
+      Array.prototype.forEach.call(document.querySelectorAll('.af-pw-toggle'), function (btn) {
+        btn.addEventListener('click', function () {
+          var inp = document.getElementById(btn.getAttribute('data-pw'));
+          if (!inp) return;
+          var showing = inp.type === 'text';
+          inp.type = showing ? 'password' : 'text';
+          btn.textContent = showing ? 'Show' : 'Hide';
+        });
       });
 
       function loadChallenge(which) {
@@ -827,6 +873,7 @@
             showMsg(data.error || 'Password reset failed.', 'err');
           } else {
             document.getElementById('liEmail').value = document.getElementById('rpEmail').value.trim();
+            document.getElementById('liPass').value = '';
             document.getElementById('rpPass').value = '';
             document.getElementById('rpCode').value = '';
             switchTab('login');
@@ -988,6 +1035,7 @@
             showMsg(data.error || 'Verification failed.', 'err');
           } else {
             document.getElementById('liEmail').value = document.getElementById('vfEmail').value;
+            document.getElementById('liPass').value = '';
             switchTab('login');
             loadChallenge('login');
             showMsg(data.message || 'Email verified! Please sign in.', 'ok');
