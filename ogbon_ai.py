@@ -1156,6 +1156,8 @@ def markdown_to_html(md_text):
     in_code = False
     code_lang = ''
     code_buf = []
+    in_raw_svg = False
+    svg_buf = []
     in_math_block = False
     math_end_delim = ''
     math_buf = []
@@ -1175,11 +1177,40 @@ def markdown_to_html(md_text):
     for raw in lines:
         stripped = raw.strip()
 
+        # Raw inline <svg>...</svg> block outside code fences
+        if in_raw_svg:
+            svg_buf.append(raw)
+            if '</svg>' in stripped.lower():
+                safe_svg = _sanitize_svg('\n'.join(svg_buf))
+                if safe_svg:
+                    out.append(safe_svg)
+                in_raw_svg = False
+                svg_buf = []
+            continue
+
+        if not in_code and stripped.lower().startswith('<svg'):
+            close_list()
+            close_table()
+            if '</svg>' in stripped.lower():
+                safe_svg = _sanitize_svg(stripped)
+                if safe_svg:
+                    out.append(safe_svg)
+            else:
+                in_raw_svg = True
+                svg_buf = [raw]
+            continue
+
         # Fenced code or SVG block
         if in_code:
             if stripped.startswith('```'):
                 joined = '\n'.join(code_buf)
-                if code_lang == 'svg' or joined.lstrip().lower().startswith('<svg'):
+                if code_lang in ('svg', 'xml', 'html') and '<svg' in joined.lower():
+                    safe_svg = _sanitize_svg(joined)
+                    if safe_svg:
+                        out.append(safe_svg)
+                    else:
+                        out.append('<pre class="og-code"><code>{0}</code></pre>'.format(html.escape(joined)))
+                elif joined.lstrip().lower().startswith('<svg'):
                     safe_svg = _sanitize_svg(joined)
                     if safe_svg:
                         out.append(safe_svg)
