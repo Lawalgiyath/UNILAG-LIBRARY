@@ -1,21 +1,102 @@
-/* Ogbon v2 Floating Agentic AI Widget — University of Lagos Library (Groq + SSE Streaming) */
+/* Ogbon v3 Floating Widget + Site Activity Monitor + Account Topbar Sync */
 (function () {
   'use strict';
 
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
-  if (window.OGBON_FULL_PAGE || /(?:^|\/)ogbon\.html$/i.test(window.location.pathname)) {
+
+  // 1. Track page activity across the entire library portal (lightweight beacon)
+  try {
+    var pageName = (window.location.pathname.split('/').pop() || 'index.html');
+    fetch('/api/activity/track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'PAGE_VIEW',
+        page: pageName,
+        detail: document.title ? document.title.slice(0, 100) : pageName
+      })
+    }).catch(function () {});
+  } catch (e) {}
+
+  // 2. Inject Sign In / Patron Account link into topbar on every page
+  try {
+    var tbR = document.querySelector('.topbar .tb-r');
+    if (tbR && !document.getElementById('topAuthLink')) {
+      var dot = document.createElement('span');
+      dot.className = 'dot';
+      var a = document.createElement('a');
+      a.id = 'topAuthLink';
+      a.href = 'login.html';
+      a.style.cssText = 'color:var(--gold,#C59B27);font-weight:600';
+      a.textContent = 'Sign In';
+      tbR.insertBefore(a, tbR.firstChild);
+      tbR.insertBefore(dot, a.nextSibling);
+    }
+    fetch('/api/auth/me')
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        var lnk = document.getElementById('topAuthLink');
+        if (lnk && res && res.authenticated && res.user) {
+          lnk.textContent = res.user.full_name.split(' ')[0] + ' (' + (res.user.account_type === 'UNILAG' ? 'UNILAG' : 'Guest') + ')';
+        }
+      })
+      .catch(function () {});
+  } catch (e) {}
+
+  if (window.OGBON_FULL_PAGE || /(?:^|\/)(ogbon|login)\.html$/i.test(window.location.pathname)) {
     return;
   }
   if (document.getElementById('ogbon-widget-root')) return;
 
-  var STORAGE_KEY = 'unilag_ogbon_widget_v2';
+  // Lazy-load KaTeX for crisp equations inside widget
+  var katexLoaded = false;
+  function ensureKatex(cb) {
+    if (typeof window.renderMathInElement === 'function') {
+      if (cb) cb();
+      return;
+    }
+    if (!katexLoaded) {
+      katexLoaded = true;
+      var css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css';
+      document.head.appendChild(css);
+      var s1 = document.createElement('script');
+      s1.src = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js';
+      s1.onload = function () {
+        var s2 = document.createElement('script');
+        s2.src = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js';
+        s2.onload = function () { if (cb) cb(); };
+        document.head.appendChild(s2);
+      };
+      document.head.appendChild(s1);
+    }
+  }
+
+  function renderMath(el) {
+    if (typeof window.renderMathInElement === 'function') {
+      try {
+        window.renderMathInElement(el, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\[', right: '\\]', display: true },
+            { left: '\\(', right: '\\)', display: false },
+            { left: '$', right: '$', display: false }
+          ],
+          throwOnError: false
+        });
+      } catch (e) {}
+    }
+  }
+
+  var STORAGE_KEY = 'unilag_ogbon_widget_v3';
   var TOOL_LABELS = {
-    get_unilag_library_policy: 'UNILAG Policy KB',
+    get_unilag_library_policy: 'UNILAG Policy',
     search_accredited_journals: 'Accredited Journals',
     search_unilag_catalogue: 'UNILAG OPAC',
     search_unilag_repository: 'UNILAG Repository',
     search_scholarly_papers: 'OpenAlex Papers',
-    search_encyclopedia: 'Wikipedia'
+    search_encyclopedia: 'Encyclopedia'
   };
 
   function newSid() {
@@ -29,11 +110,11 @@
     '#ogbon-fab:hover{background:#520000;transform:translateY(-2px);box-shadow:0 14px 34px rgba(24,10,10,0.34);}',
     '#ogbon-fab svg{width:17px;height:17px;color:#C59B27;flex-shrink:0;}',
     '#ogbon-fab .og-badge{font-family:"IBM Plex Mono",monospace;font-size:10px;padding:2px 6px;border-radius:999px;background:rgba(197,155,39,0.2);color:#F7E5AE;border:1px solid rgba(197,155,39,0.4);}',
-    '#ogbon-panel{position:fixed;right:18px;bottom:128px;width:min(420px,calc(100vw - 28px));height:min(600px,calc(100vh - 150px));background:#FCFBF8;border:1px solid rgba(28,22,19,0.14);border-radius:16px;box-shadow:0 24px 60px rgba(20,12,10,0.24);display:none;flex-direction:column;overflow:hidden;z-index:9991;}',
+    '#ogbon-panel{position:fixed;right:18px;bottom:128px;width:min(430px,calc(100vw - 28px));height:min(610px,calc(100vh - 150px));background:#FCFBF8;border:1px solid rgba(28,22,19,0.14);border-radius:16px;box-shadow:0 24px 60px rgba(20,12,10,0.24);display:none;flex-direction:column;overflow:hidden;z-index:9991;}',
     '#ogbon-panel.open{display:flex;}',
     '.ogw-head{background:#6C0000;color:#fff;padding:13px 15px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:2px solid #C59B27;}',
     '.ogw-title{display:flex;flex-direction:column;gap:2px;}',
-    '.ogw-title strong{font-family:"Instrument Serif",Georgia,serif;font-size:20px;font-weight:400;line-height:1.1;letter-spacing:0.01em;}',
+    '.ogw-title strong{font-family:"Instrument Serif",Georgia,serif;font-size:20px;font-weight:400;line-height:1.1;}',
     '.ogw-title span{font-family:"IBM Plex Mono",monospace;font-size:10px;color:rgba(255,255,255,0.78);text-transform:uppercase;letter-spacing:0.06em;}',
     '.ogw-head-actions{display:flex;align-items:center;gap:5px;}',
     '.ogw-link{color:#F7E5AE;font-size:11px;font-weight:600;text-decoration:none;padding:5px 8px;border-radius:6px;border:1px solid rgba(247,229,174,0.35);background:transparent;cursor:pointer;}',
@@ -44,7 +125,7 @@
     '.ogw-mode{border:1px solid rgba(28,22,19,0.15);background:#fff;color:#2c2520;font-size:11.5px;font-weight:500;padding:4px 10px;border-radius:999px;cursor:pointer;white-space:nowrap;}',
     '.ogw-mode.active{background:#6C0000;color:#fff;border-color:#6C0000;}',
     '.ogw-body{flex:1;overflow-y:auto;padding:13px;display:flex;flex-direction:column;gap:11px;background:#FCFBF8;}',
-    '.ogw-msg{max-width:94%;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.52;color:#1e1916;}',
+    '.ogw-msg{max-width:95%;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.54;color:#1e1916;}',
     '.ogw-msg.user{align-self:flex-end;background:#6C0000;color:#fff;border-bottom-right-radius:4px;}',
     '.ogw-msg.bot{align-self:flex-start;background:#fff;border:1px solid rgba(28,22,19,0.1);border-bottom-left-radius:4px;}',
     '.ogw-msg.bot h3,.ogw-msg.bot h4,.ogw-msg.bot h5{margin:8px 0 4px;font-size:13.5px;font-weight:600;color:#6C0000;}',
@@ -54,6 +135,12 @@
     '.ogw-msg.bot li{margin-bottom:4px;}',
     '.ogw-msg.bot a{color:#6C0000;text-decoration:underline;font-weight:500;word-break:break-word;}',
     '.ogw-msg.bot code{font-family:"IBM Plex Mono",monospace;font-size:11.5px;background:#F3EFE6;padding:1px 4px;border-radius:4px;}',
+    '.ogw-msg.bot .og-code{background:#1F1A17;color:#F8F4EB;padding:10px;border-radius:8px;overflow-x:auto;font-size:11.5px;margin:8px 0;}',
+    '.ogw-msg.bot .og-code code{background:transparent;color:inherit;padding:0;}',
+    '.ogw-msg.bot .og-svg-card{background:#fff;border:1px solid rgba(197,155,39,0.4);border-radius:8px;padding:8px;margin:8px 0;overflow-x:auto;}',
+    '.ogw-msg.bot .og-svg-card svg{max-width:100%;height:auto;display:block;}',
+    '.ogw-msg.bot .og-quote{margin:7px 0;padding:7px 10px;border-left:3px solid #6C0000;background:#F7F3E9;font-style:italic;}',
+    '.ogw-msg.bot .og-math-block{margin:7px 0;overflow-x:auto;text-align:center;}',
     '.ogw-msg.bot .og-tbl-wrap{overflow-x:auto;margin:6px 0;}',
     '.ogw-msg.bot .og-tbl{width:100%;border-collapse:collapse;font-size:11.5px;}',
     '.ogw-msg.bot .og-tbl th,.ogw-msg.bot .og-tbl td{padding:4px 6px;border:1px solid rgba(28,22,19,0.12);text-align:left;}',
@@ -66,7 +153,7 @@
     '.ogw-tools{display:flex;flex-wrap:wrap;gap:4px;margin-top:7px;padding-top:6px;border-top:1px dashed rgba(28,22,19,0.12);}',
     '.ogw-tool{font-family:"IBM Plex Mono",monospace;font-size:10px;background:#F5EFE2;color:#5c4514;padding:2px 6px;border-radius:4px;border:1px solid rgba(197,155,39,0.35);}',
     '.ogw-starters{display:flex;flex-direction:column;gap:6px;margin-top:4px;}',
-    '.ogw-starter{text-align:left;background:#fff;border:1px solid rgba(28,22,19,0.13);border-radius:8px;padding:8px 10px;font-size:12px;color:#2c2520;cursor:pointer;transition:border-color .15s ease,background .15s ease;}',
+    '.ogw-starter{text-align:left;background:#fff;border:1px solid rgba(28,22,19,0.13);border-radius:8px;padding:8px 10px;font-size:12px;color:#2c2520;cursor:pointer;}',
     '.ogw-starter:hover{border-color:#6C0000;background:#FFF9F7;}',
     '.ogw-foot{padding:10px 12px;border-top:1px solid rgba(28,22,19,0.1);background:#fff;display:flex;gap:8px;align-items:flex-end;}',
     '.ogw-input{flex:1;border:1px solid rgba(28,22,19,0.2);border-radius:10px;padding:8px 10px;font-family:inherit;font-size:13px;resize:none;max-height:90px;min-height:38px;outline:none;}',
@@ -94,8 +181,8 @@
     '  </div>',
     '  <div class="ogw-modes" id="ogwModes">',
     '    <button type="button" class="ogw-mode active" data-mode="auto">All-in-One</button>',
-    '    <button type="button" class="ogw-mode" data-mode="study">Study Companion</button>',
-    '    <button type="button" class="ogw-mode" data-mode="publish">Where to Publish</button>',
+    '    <button type="button" class="ogw-mode" data-mode="study">Study</button>',
+    '    <button type="button" class="ogw-mode" data-mode="publish">Publish</button>',
     '    <button type="button" class="ogw-mode" data-mode="faq">Library FAQ</button>',
     '  </div>',
     '  <div class="ogw-body" id="ogwBody"></div>',
@@ -143,11 +230,7 @@
   }
 
   function escapeHtml(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
   function renderMessages() {
@@ -155,17 +238,16 @@
       bodyEl.innerHTML = [
         '<div class="ogw-msg bot">',
         '  <p>Welcome. I am <strong>&#7884;gb&#7885;&#769;n</strong>, the University of Lagos Library AI assistant.</p>',
-        '  <p>Ask me naturally about borrowing books, study topics, UNILAG theses &amp; OpenAlex papers, or accredited Scopus/AJOL journals.</p>',
+        '  <p>Ask me about borrowing books, worked equations &amp; diagrams, UNILAG theses, or accredited Scopus/AJOL journals.</p>',
         '</div>',
         '<div class="ogw-starters">',
         '  <button type="button" class="ogw-starter" data-q="I want to borrow a book from UNILAG Library, how do I go about it?">How to borrow a book, loan limits &amp; fines</button>',
-        '  <button type="button" class="ogw-starter" data-q="Find UNILAG theses and OpenAlex papers on renewable energy microgrids in Nigeria." data-m="study">UNILAG theses + OpenAlex papers on solar microgrids</button>',
+        '  <button type="button" class="ogw-starter" data-q="Explain Thevenin\'s theorem with a diagram and worked example." data-m="study">Th&eacute;venin&rsquo;s theorem with diagram &amp; example</button>',
         '  <button type="button" class="ogw-starter" data-q="Recommend Q1 Scopus or AJOL accredited journals for engineering research." data-m="publish">Recommend Scopus/AJOL accredited journals</button>',
         '</div>'
       ].join('\n');
       return;
     }
-
     var html = [];
     state.messages.forEach(function (m) {
       if (m.role === 'user') {
@@ -181,6 +263,7 @@
       }
     });
     bodyEl.innerHTML = html.join('\n');
+    renderMath(bodyEl);
     bodyEl.scrollTop = bodyEl.scrollHeight;
   }
 
@@ -194,6 +277,7 @@
     panel.classList.toggle('open', open);
     fab.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open) {
+      ensureKatex(function () { renderMath(bodyEl); });
       renderMessages();
       setTimeout(function () { inputEl.focus(); }, 40);
     }
@@ -252,6 +336,7 @@
           query: q,
           mode: state.mode,
           session_id: state.sessionId,
+          save_history: false,
           history: histPayload
         })
       });
@@ -305,7 +390,7 @@
       state.messages.push({
         role: 'assistant',
         content: 'Unable to reach Ogbon right now: ' + err.message,
-        html: '<p>Unable to reach &#7884;gb&#7885;&#769;n right now (' + escapeHtml(err.message) + '). Please try again or visit <a href="ogbon.html">the full &#7884;gb&#7885;&#769;n workspace</a>.</p>',
+        html: '<p>Unable to reach &#7884;gb&#7885;&#769;n right now (' + escapeHtml(err.message) + ').</p>',
         tools: []
       });
     } finally {
@@ -314,9 +399,7 @@
     }
   }
 
-  fab.addEventListener('click', function () {
-    setOpen(!panel.classList.contains('open'));
-  });
+  fab.addEventListener('click', function () { setOpen(!panel.classList.contains('open')); });
   closeBtn.addEventListener('click', function () { setOpen(false); });
   clearBtn.addEventListener('click', function () {
     var oldSid = state.sessionId;
@@ -343,23 +426,13 @@
     var starter = e.target.closest('.ogw-starter');
     if (!starter) return;
     var m = starter.getAttribute('data-m');
-    if (m) {
-      state.mode = m;
-      syncModeUI();
-    }
+    if (m) { state.mode = m; syncModeUI(); }
     askOgbon(starter.getAttribute('data-q'));
   });
 
-  formEl.addEventListener('submit', function (e) {
-    e.preventDefault();
-    askOgbon(inputEl.value);
-  });
-
+  formEl.addEventListener('submit', function (e) { e.preventDefault(); askOgbon(inputEl.value); });
   inputEl.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      askOgbon(inputEl.value);
-    }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); askOgbon(inputEl.value); }
   });
 
   syncModeUI();

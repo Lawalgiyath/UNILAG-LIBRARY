@@ -588,6 +588,10 @@
         <svg class="tab-ico" viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" fill="none" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
         Campus Notice Banner
       </button>
+      <button class="tab-btn" onclick="switchTab('patrons')" id="tabPatronsBtn">
+        <svg class="tab-ico" viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" fill="none" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Patron Accounts &amp; Activity <span class="tab-badge" id="patronsTotalBadge">0</span>
+      </button>
     </div>
 
     <!-- PANEL 1: MULTIMEDIA STUDIO BOOKINGS -->
@@ -787,6 +791,51 @@ DJ igpublish.com</pre>
         <div id="bannerSavedMsg" style="margin-top:12px;font-size:0.86rem;color:#1B5E20;font-weight:600"></div>
       </div>
     </div>
+
+    <!-- PANEL 5: PATRON ACCOUNTS, EXTERNAL REGISTRY & LIVE ACTIVITY MONITOR -->
+    <div class="panel" id="panelPatrons">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px" id="patronStatsGrid">
+        <div class="data-card" style="margin:0;padding:14px 16px"><div class="mono" style="font-size:0.7rem;color:rgba(13,11,10,0.55)">UNILAG MEMBERS</div><div style="font-size:1.7rem;font-family:var(--serif);color:#1B5E20" id="stUnilagCount">0</div></div>
+        <div class="data-card" style="margin:0;padding:14px 16px"><div class="mono" style="font-size:0.7rem;color:rgba(13,11,10,0.55)">EXTERNAL / NON-UNILAG</div><div style="font-size:1.7rem;font-family:var(--serif);color:#B45309" id="stExternalCount">0</div></div>
+        <div class="data-card" style="margin:0;padding:14px 16px"><div class="mono" style="font-size:0.7rem;color:rgba(13,11,10,0.55)">BOTS BLOCKED</div><div style="font-size:1.7rem;font-family:var(--serif);color:var(--oxblood)" id="stBotsCount">0</div></div>
+        <div class="data-card" style="margin:0;padding:14px 16px"><div class="mono" style="font-size:0.7rem;color:rgba(13,11,10,0.55)">FAILED LOGINS</div><div style="font-size:1.7rem;font-family:var(--serif);color:#B91C1C" id="stFailedCount">0</div></div>
+        <div class="data-card" style="margin:0;padding:14px 16px"><div class="mono" style="font-size:0.7rem;color:rgba(13,11,10,0.55)">AUTH DB STORAGE</div><div style="font-size:1.7rem;font-family:var(--serif)" id="stDbKb">0 KB</div></div>
+      </div>
+
+      <div class="filter-bar">
+        <div class="pill-group" id="patronSubTabs">
+          <button class="pill-btn active" onclick="switchPatronView('unilag', this)">UNILAG Community List</button>
+          <button class="pill-btn" onclick="switchPatronView('external', this)">External / Non-UNILAG List</button>
+          <button class="pill-btn" onclick="switchPatronView('activity', this)">Live Activity &amp; Security Log</button>
+          <button class="pill-btn" onclick="switchPatronView('email', this)">Send Library Email</button>
+        </div>
+        <button class="btn-sm" style="background:#fff;border:1px solid var(--line)" onclick="loadPatronMonitor()">Refresh Data</button>
+      </div>
+
+      <div id="patronViewUnilag"></div>
+      <div id="patronViewExternal" style="display:none"></div>
+      <div id="patronViewActivity" style="display:none"></div>
+      <div id="patronViewEmail" style="display:none">
+        <div class="data-card" style="max-width:680px">
+          <h3 style="font-family:var(--serif);font-size:1.5rem;margin-bottom:8px">Send Official UNILAG Library Email</h3>
+          <p style="font-size:0.86rem;color:rgba(13,11,10,0.68);margin-bottom:16px">Dispatches directly from <strong>library@unilag.edu.ng</strong> for account alerts, overdue notices, or patron support.</p>
+          <div class="field">
+            <label for="admMailTo">Recipient Email</label>
+            <input type="email" id="admMailTo" placeholder="patron@example.com">
+          </div>
+          <div class="field">
+            <label for="admMailSub">Subject</label>
+            <input type="text" id="admMailSub" placeholder="UNILAG Library Account / Security Notice">
+          </div>
+          <div class="field">
+            <label for="admMailBody">Message</label>
+            <textarea id="admMailBody" rows="5" placeholder="Write your message to the patron..."></textarea>
+          </div>
+          <button onclick="sendAdminEmail()" class="btn-submit" id="admMailBtn" style="width:auto;padding:10px 22px">Send Email via library@unilag.edu.ng &rarr;</button>
+          <div id="admMailStatus" style="margin-top:12px;font-size:0.86rem;font-weight:600"></div>
+        </div>
+      </div>
+    </div>
   </main>
 
   <!-- MODAL: SECTION & SHAPE EDITOR -->
@@ -960,7 +1009,7 @@ DJ igpublish.com</pre>
         sessionStorage.setItem('unilag_admin_logged_in', 'true');
         showDashboard();
       } else {
-        alert('Invalid administrator passcode. Please try again or use unilagadmin.');
+        alert('Invalid administrator passcode. Access denied.');
       }
     }
 
@@ -978,6 +1027,7 @@ DJ igpublish.com</pre>
       loadCommonsBookings();
       loadInquiries();
       loadCmsData();
+      loadPatronMonitor();
     }
 
     function switchTab(tab) {
@@ -1006,6 +1056,10 @@ DJ igpublish.com</pre>
       } else if (tab === 'notices') {
         document.getElementById('tabNoticesBtn').classList.add('active');
         document.getElementById('panelNotices').classList.add('active');
+      } else if (tab === 'patrons') {
+        document.getElementById('tabPatronsBtn').classList.add('active');
+        document.getElementById('panelPatrons').classList.add('active');
+        loadPatronMonitor();
       }
     }
 
@@ -1772,6 +1826,175 @@ DJ igpublish.com</pre>
       const msg = document.getElementById('bannerSavedMsg');
       msg.textContent = 'Banner published successfully!';
       setTimeout(() => msg.textContent = '', 4000);
+    }
+
+    // PATRON ACCOUNTS, EXTERNAL REGISTRY & ACTIVITY MONITOR
+    let patronMonitorData = { stats: {}, unilag_users: [], external_users: [], activities: [] };
+
+    async function loadPatronMonitor() {
+      try {
+        const res = await fetch('/api/admin/users-activity');
+        if (res.ok) {
+          patronMonitorData = await res.json();
+          renderPatronMonitor();
+        }
+      } catch (e) {
+        console.warn('Could not load patron monitor:', e);
+      }
+    }
+
+    function switchPatronView(view, btn) {
+      document.querySelectorAll('#patronSubTabs .pill-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      document.getElementById('patronViewUnilag').style.display = view === 'unilag' ? 'block' : 'none';
+      document.getElementById('patronViewExternal').style.display = view === 'external' ? 'block' : 'none';
+      document.getElementById('patronViewActivity').style.display = view === 'activity' ? 'block' : 'none';
+      document.getElementById('patronViewEmail').style.display = view === 'email' ? 'block' : 'none';
+    }
+
+    function renderUserCards(users, emptyText) {
+      if (!users || !users.length) {
+        return `<div class="data-card" style="text-align:center;color:rgba(13,11,10,0.55)">${escapeHtml(emptyText)}</div>`;
+      }
+      return users.map(u => {
+        const badgeCls = u.status === 'SUSPENDED' ? 'badge-declined' : (u.is_verified ? 'badge-approved' : 'badge-pending');
+        const badgeTxt = u.status === 'SUSPENDED' ? 'SUSPENDED' : (u.is_verified ? 'VERIFIED' : 'UNVERIFIED');
+        const nextStatus = u.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
+        const nextBtnTxt = u.status === 'SUSPENDED' ? 'Reactivate' : 'Suspend';
+        return `
+          <div class="data-card">
+            <div class="dc-top">
+              <div>
+                <div class="dc-id">${escapeHtml(u.account_type)} PATRON #${u.id}</div>
+                <strong style="font-size:1.05rem">${escapeHtml(u.full_name)}</strong>
+                <div style="font-size:0.86rem;color:rgba(13,11,10,0.65)">${escapeHtml(u.email)}</div>
+              </div>
+              <span class="dc-badge ${badgeCls}">${badgeTxt}</span>
+            </div>
+            <div class="dc-grid">
+              <div class="dc-item"><span>Matric / Staff ID</span>${escapeHtml(u.matric_number || 'Not provided')}</div>
+              <div class="dc-item"><span>Faculty</span>${escapeHtml(u.faculty || 'Unspecified')}</div>
+              <div class="dc-item"><span>Activity Events</span>${u.activity_count || 0}</div>
+              <div class="dc-item"><span>Last IP / Login</span>${escapeHtml(u.last_ip || 'N/A')} ${u.last_login_at ? '(' + escapeHtml(u.last_login_at.slice(0,16).replace('T',' ')) + ')' : ''}</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn-sm" style="background:#fff;border:1px solid var(--line)" onclick="prefillPatronEmail('${escapeHtml(u.email)}', '${escapeHtml(u.full_name)}')">Send Email Notice</button>
+              <button class="btn-sm ${u.status === 'SUSPENDED' ? 'btn-approve' : 'btn-decline'}" onclick="togglePatronStatus(${u.id}, '${nextStatus}')">${nextBtnTxt}</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderPatronMonitor() {
+      const s = patronMonitorData.stats || {};
+      document.getElementById('patronsTotalBadge').textContent = s.total_users || 0;
+      document.getElementById('stUnilagCount').textContent = s.unilag_count || 0;
+      document.getElementById('stExternalCount').textContent = s.external_count || 0;
+      document.getElementById('stBotsCount').textContent = s.bot_blocks || 0;
+      document.getElementById('stFailedCount').textContent = s.failed_logins || 0;
+      document.getElementById('stDbKb').textContent = (s.auth_db_kb || 0) + ' KB';
+
+      document.getElementById('patronViewUnilag').innerHTML = renderUserCards(
+        patronMonitorData.unilag_users,
+        'No UNILAG institutional (@unilag.edu.ng / @live.unilag.edu.ng) sign-ups yet.'
+      );
+      document.getElementById('patronViewExternal').innerHTML = renderUserCards(
+        patronMonitorData.external_users,
+        'No non-UNILAG / external email sign-ups yet.'
+      );
+
+      const acts = patronMonitorData.activities || [];
+      if (!acts.length) {
+        document.getElementById('patronViewActivity').innerHTML = '<div class="data-card" style="text-align:center;color:rgba(13,11,10,0.55)">No activity logged yet.</div>';
+      } else {
+        document.getElementById('patronViewActivity').innerHTML = `
+          <div class="data-card" style="overflow-x:auto;padding:12px">
+            <table style="width:100%;border-collapse:collapse;font-size:0.84rem">
+              <thead>
+                <tr style="border-bottom:2px solid var(--line);text-align:left">
+                  <th style="padding:8px">Time (UTC)</th>
+                  <th style="padding:8px">Action</th>
+                  <th style="padding:8px">Registry</th>
+                  <th style="padding:8px">Patron / Email</th>
+                  <th style="padding:8px">Matric</th>
+                  <th style="padding:8px">Page / Detail</th>
+                  <th style="padding:8px">IP</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${acts.map(a => `
+                  <tr style="border-bottom:1px solid var(--line)">
+                    <td style="padding:7px 8px;font-family:var(--mono);font-size:0.75rem;white-space:nowrap">${escapeHtml((a.created_at || '').slice(0,19).replace('T',' '))}</td>
+                    <td style="padding:7px 8px;font-family:var(--mono);font-size:0.75rem;font-weight:700;color:${(a.action||'').includes('BLOCK')||(a.action||'').includes('FAIL')||(a.action||'').includes('LOCK') ? '#B91C1C' : '#6C0000'}">${escapeHtml(a.action)}</td>
+                    <td style="padding:7px 8px;font-family:var(--mono);font-size:0.74rem">${escapeHtml(a.account_type || 'GUEST')}</td>
+                    <td style="padding:7px 8px">${escapeHtml(a.user_name || 'Guest')}<br><span style="font-size:0.76rem;color:rgba(13,11,10,0.55)">${escapeHtml(a.user_email || '')}</span></td>
+                    <td style="padding:7px 8px;font-family:var(--mono);font-size:0.76rem">${escapeHtml(a.matric_number || '-')}</td>
+                    <td style="padding:7px 8px"><strong>${escapeHtml(a.page || '')}</strong><br>${escapeHtml(a.detail || '')}</td>
+                    <td style="padding:7px 8px;font-family:var(--mono);font-size:0.74rem">${escapeHtml(a.ip_address || '')}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+    }
+
+    async function togglePatronStatus(userId, newStatus) {
+      try {
+        const res = await fetch('/api/admin/users/status', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_id: userId, status: newStatus })
+        });
+        if (res.ok) loadPatronMonitor();
+      } catch (e) {}
+    }
+
+    function prefillPatronEmail(email, name) {
+      document.getElementById('admMailTo').value = email;
+      document.getElementById('admMailSub').value = 'UNILAG Library Account Notice — ' + name;
+      document.getElementById('admMailBody').value = 'Dear ' + name + ',\n\nWe are writing from the University of Lagos Main Library regarding your library portal account.\n\nBest regards,\nUniversity of Lagos Library';
+      const emailBtn = document.querySelectorAll('#patronSubTabs .pill-btn')[3];
+      switchPatronView('email', emailBtn);
+    }
+
+    async function sendAdminEmail() {
+      const to_email = document.getElementById('admMailTo').value.trim();
+      const subject = document.getElementById('admMailSub').value.trim();
+      const message = document.getElementById('admMailBody').value.trim();
+      const statusEl = document.getElementById('admMailStatus');
+      const btn = document.getElementById('admMailBtn');
+      if (!to_email || !message) {
+        statusEl.style.color = '#B91C1C';
+        statusEl.textContent = 'Recipient email and message are required.';
+        return;
+      }
+      btn.disabled = true;
+      statusEl.style.color = '#5a4f47';
+      statusEl.textContent = 'Sending via library@unilag.edu.ng...';
+      try {
+        const res = await fetch('/api/admin/send-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ to_email, subject, message })
+        });
+        const d = await res.json();
+        if (res.ok && d.success) {
+          statusEl.style.color = '#1B5E20';
+          statusEl.textContent = d.message;
+          loadPatronMonitor();
+        } else {
+          statusEl.style.color = '#B91C1C';
+          statusEl.textContent = d.error || 'Failed to send email.';
+        }
+      } catch (e) {
+        statusEl.style.color = '#B91C1C';
+        statusEl.textContent = 'Network error: ' + e.message;
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     function escapeHtml(str) {

@@ -21,11 +21,16 @@ import html
 import json
 import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+
+SESSION_LOCK = threading.Lock()
+MAX_SESSION_FILES = 150
+SESSION_TTL_SECONDS = 86400  # 24 hours auto-prune to protect server disk
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, 'data')
@@ -277,31 +282,64 @@ def _session_path(sid):
     return os.path.join(SESSIONS_DIR, sid + '.json')
 
 
+def _prune_sessions_dir():
+    """Enforce strict disk safety: expire sessions older than 24h and cap total files."""
+    if not os.path.isdir(SESSIONS_DIR):
+        return
+    try:
+        now = time.time()
+        entries = []
+        for fn in os.listdir(SESSIONS_DIR):
+            if not fn.endswith('.json'):
+                continue
+            fp = os.path.join(SESSIONS_DIR, fn)
+            try:
+                mt = os.path.getmtime(fp)
+                if (now - mt) > SESSION_TTL_SECONDS:
+                    os.remove(fp)
+                else:
+                    entries.append((mt, fp))
+            except Exception:
+                pass
+        if len(entries) > MAX_SESSION_FILES:
+            entries.sort(key=lambda x: x[0])
+            for _, fp in entries[:-MAX_SESSION_FILES]:
+                try:
+                    os.remove(fp)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
+
 def load_session(session_id):
     sid = _safe_session_id(session_id)
     path = _session_path(sid)
-    if os.path.exists(path):
-        try:
-            with open(path, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-            if isinstance(data, dict) and isinstance(data.get('messages'), list):
-                return sid, data
-        except Exception:
-            pass
+    with SESSION_LOCK:
+        if os.path.exists(path):
+            try:
+                with open(path, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+                if isinstance(data, dict) and isinstance(data.get('messages'), list):
+                    return sid, data
+            except Exception:
+                pass
     return sid, {'session_id': sid, 'updated_at': '', 'messages': []}
 
 
 def save_session(sid, session_data):
-    try:
-        session_data['session_id'] = sid
-        session_data['updated_at'] = datetime.datetime.utcnow().isoformat() + 'Z'
-        # Keep the last 16 conversational turns to keep context rich yet fast
-        if len(session_data.get('messages', [])) > 16:
-            session_data['messages'] = session_data['messages'][-16:]
-        with open(_session_path(sid), 'w', encoding='utf-8') as f:
-            json.dump(session_data, f, ensure_ascii=False)
-    except Exception:
-        pass
+    with SESSION_LOCK:
+        try:
+            session_data['session_id'] = sid
+            session_data['updated_at'] = datetime.datetime.utcnow().isoformat() + 'Z'
+            # Keep the last 16 conversational turns to keep context rich yet compact
+            if len(session_data.get('messages', [])) > 16:
+                session_data['messages'] = session_data['messages'][-16:]
+            with open(_session_path(sid), 'w', encoding='utf-8') as f:
+                json.dump(session_data, f, ensure_ascii=False)
+            _prune_sessions_dir()
+        except Exception:
+            pass
 
 
 def clear_session(session_id):
@@ -843,8 +881,11 @@ def _build_system_prompt(mode='auto', faculty=''):
         "   - You can call MULTIPLE tools in parallel or do a second round of tools if the first result needs follow-up.\n"
         "3. Grounding & Citations: Only cite URLs, DOIs, ISSNs, CiteScores, and UNILAG policies that came directly from your tool results. "
         "Format citations cleanly as clickable Markdown links `[Title](url)`.\n"
-        "4. Style: Clear, well-structured, authoritative academic prose with Markdown headings and bullet lists where helpful. "
-        "Do NOT use emojis anywhere. Keep answers thorough yet crisp and directly focused on what the user asked.\n"
+        "4. Style & Visuals: Clear, well-structured, authoritative academic prose with Markdown headings, tables, and bullet lists. "
+        "Do NOT use emojis anywhere. Use proper LaTeX math delimiters (`\\( ... \\)` inline and `\\[ ... \\]` display) for equations and symbols. "
+        "Whenever a concept benefits from a visual illustration (such as electrical circuits like Thevenin's theorem, system architectures, flowcharts, "
+        "geometric/scientific diagrams, or biological pathways), generate a clean, legible vector SVG diagram inside a fenced ```svg ... ``` block "
+        "(using viewBox=\"0 0 560 220\", clean labels, and UNILAG palette: #6C0000 oxblood, #C59B27 gold, #1E1916 ink, #FCFBF8 background) instead of messy ASCII art.\n"
         "5. " + mode_hint + fac_hint
     )
 
@@ -1059,8 +1100,34 @@ def _sanitize_url(url):
     return ''
 
 
+def _sanitize_svg(svg_raw):
+    """Allow safe vector diagram SVG only; strip scripts, event handlers, foreignObject, and unsafe URIs."""
+    s = (svg_raw or '').strip()
+    m = re.search(r'<svg[\s\S]*</svg>', s, flags=re.I)
+    if not m:
+        return ''
+    svg = m.group(0)
+    svg = re.sub(r'<\s*(script|foreignObject|iframe|object|embed|style)[^>]*>[\s\S]*?<\s*/\s*\1\s*>', '', svg, flags=re.I)
+    svg = re.sub(r'<\s*(script|foreignObject|iframe|object|embed)[^>]*/?>', '', svg, flags=re.I)
+    svg = re.sub(r'\son[a-z]+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)', '', svg, flags=re.I)
+    svg = re.sub(r'(?:xlink:)?href\s*=\s*["\']\s*(?:javascript:|data:text/html)[^"\']*["\']', '', svg, flags=re.I)
+    return '<div class="og-svg-card">' + svg + '</div>'
+
+
 def _format_inline_md(text):
-    escaped = html.escape(text)
+    # Protect inline LaTeX math \( ... \) and $...$ before formatting so underscores/asterisks stay intact for KaTeX
+    math_tokens = []
+
+    def _stash_math(m):
+        idx = len(math_tokens)
+        math_tokens.append('<span class="og-math">' + html.escape(m.group(0)) + '</span>')
+        return '@@OGMATH{0}@@'.format(idx)
+
+    protected = re.sub(r'\\\([\s\S]*?\\\)', _stash_math, text or '')
+    protected = re.sub(r'(?<!\$)\$(?!\$)([^$\n]+?)(?<!\$)\$(?!\$)', _stash_math, protected)
+
+    escaped = html.escape(protected)
+
     def repl_link(m):
         label = m.group(1)
         safe_u = _sanitize_url(html.unescape(m.group(2)))
@@ -1074,15 +1141,24 @@ def _format_inline_md(text):
     escaped = re.sub(r'\*([^*]+)\*', r'<em>\1</em>', escaped)
     escaped = re.sub(r'`([^`]+)`', r'<code>\1</code>', escaped)
     escaped = re.sub(r'&lt;br\s*/?&gt;', '<br>', escaped, flags=re.I)
+
+    for idx, tok in enumerate(math_tokens):
+        escaped = escaped.replace('@@OGMATH{0}@@'.format(idx), tok)
     return escaped
 
 
 def markdown_to_html(md_text):
-    """Lightweight safe Markdown -> HTML converter (supports headings, lists, tables, links)."""
+    """Safe Markdown -> HTML converter supporting LaTeX math, SVG diagrams, fenced code, quotes, tables & lists."""
     lines = (md_text or '').splitlines()
     out = []
     list_type = None
     in_table = False
+    in_code = False
+    code_lang = ''
+    code_buf = []
+    in_math_block = False
+    math_end_delim = ''
+    math_buf = []
 
     def close_list():
         nonlocal list_type
@@ -1096,11 +1172,75 @@ def markdown_to_html(md_text):
             out.append('</tbody></table></div>')
             in_table = False
 
-    for i, raw in enumerate(lines):
+    for raw in lines:
         stripped = raw.strip()
+
+        # Fenced code or SVG block
+        if in_code:
+            if stripped.startswith('```'):
+                joined = '\n'.join(code_buf)
+                if code_lang == 'svg' or joined.lstrip().lower().startswith('<svg'):
+                    safe_svg = _sanitize_svg(joined)
+                    if safe_svg:
+                        out.append(safe_svg)
+                    else:
+                        out.append('<pre class="og-code"><code>{0}</code></pre>'.format(html.escape(joined)))
+                else:
+                    out.append('<pre class="og-code"><code>{0}</code></pre>'.format(html.escape(joined)))
+                in_code = False
+                code_lang = ''
+                code_buf = []
+            else:
+                code_buf.append(raw)
+            continue
+
+        if stripped.startswith('```'):
+            close_list()
+            close_table()
+            in_code = True
+            code_lang = stripped[3:].strip().lower()
+            code_buf = []
+            continue
+
+        # Multi-line display math blocks \[ ... \] or $$ ... $$
+        if in_math_block:
+            math_buf.append(raw)
+            if math_end_delim in stripped:
+                out.append('<div class="og-math-block">{0}</div>'.format(html.escape('\n'.join(math_buf))))
+                in_math_block = False
+                math_end_delim = ''
+                math_buf = []
+            continue
+
+        if stripped.startswith('\\[') or stripped.startswith('$$'):
+            close_list()
+            close_table()
+            delim = '\\]' if stripped.startswith('\\[') else '$$'
+            if (delim == '\\]' and '\\]' in stripped) or (delim == '$$' and stripped.count('$$') >= 2):
+                out.append('<div class="og-math-block">{0}</div>'.format(html.escape(stripped)))
+            else:
+                in_math_block = True
+                math_end_delim = delim
+                math_buf = [raw]
+            continue
+
         if not stripped:
             close_list()
             close_table()
+            continue
+
+        # Horizontal rule
+        if re.match(r'^(-{3,}|\*{3,}|_{3,})$', stripped):
+            close_list()
+            close_table()
+            out.append('<hr class="og-hr">')
+            continue
+
+        # Blockquote
+        if stripped.startswith('> '):
+            close_list()
+            close_table()
+            out.append('<blockquote class="og-quote">{0}</blockquote>'.format(_format_inline_md(stripped[2:])))
             continue
 
         # Markdown pipe table support
@@ -1148,6 +1288,10 @@ def markdown_to_html(md_text):
             close_list()
             out.append('<p>{0}</p>'.format(_format_inline_md(stripped)))
 
+    if in_code and code_buf:
+        out.append('<pre class="og-code"><code>{0}</code></pre>'.format(html.escape('\n'.join(code_buf))))
+    if in_math_block and math_buf:
+        out.append('<div class="og-math-block">{0}</div>'.format(html.escape('\n'.join(math_buf))))
     close_list()
     close_table()
     return '\n'.join(out)
@@ -1196,7 +1340,7 @@ def _suggest_followups(tools_used, mode):
 # ---------------------------------------------------------------------------
 
 def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
-                 catalog_loader=None, opac_fn=None, ir_fn=None):
+                 save_history=True, catalog_loader=None, opac_fn=None, ir_fn=None):
     """
     Generator yielding structured event dicts for live Genspark-style UX:
       - {'type': 'step', 'tool': '...', 'label': '...'}
@@ -1208,12 +1352,17 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
     if not clean_q:
         yield {'type': 'error', 'error': 'Please enter a message for Ogbon.'}
         return
+    if len(clean_q) > 4000:
+        clean_q = clean_q[:4000]
 
     cfg = _load_llm_config()
-    sid, sess = load_session(session_id)
-
-    # Seed session messages from client history if server session is empty
-    stored_msgs = list(sess.get('messages') or [])
+    if save_history:
+        sid, sess = load_session(session_id)
+        stored_msgs = list(sess.get('messages') or [])
+    else:
+        sid = _safe_session_id(session_id)
+        sess = {'session_id': sid, 'messages': []}
+        stored_msgs = []
     if not stored_msgs and isinstance(history, list):
         for h in history[-8:]:
             if isinstance(h, dict) and h.get('role') in ('user', 'assistant') and h.get('content'):
@@ -1357,11 +1506,12 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
     if not final_md:
         final_md = 'I could not generate a response right now. Please try rephrasing your question.'
 
-    # Persist conversation turn in server-side memory
-    stored_msgs.append({'role': 'user', 'content': clean_q})
-    stored_msgs.append({'role': 'assistant', 'content': final_md[:2400]})
-    sess['messages'] = stored_msgs
-    save_session(sid, sess)
+    # Persist conversation turn only when user opted into saving history
+    if save_history:
+        stored_msgs.append({'role': 'user', 'content': clean_q})
+        stored_msgs.append({'role': 'assistant', 'content': final_md[:2400]})
+        sess['messages'] = stored_msgs
+        save_session(sid, sess)
 
     deduped_sources = _dedupe_sources(all_sources)
     elapsed_ms = int((time.time() - t0) * 1000)
@@ -1383,7 +1533,7 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
 
 
 def run_agent(query, mode='auto', session_id='', history=None, faculty='',
-              catalog_loader=None, opac_fn=None, ir_fn=None):
+              save_history=True, catalog_loader=None, opac_fn=None, ir_fn=None):
     """Non-streaming wrapper around stream_agent for /api/ogbon/chat compatibility."""
     final_payload = None
     for ev in stream_agent(
@@ -1392,6 +1542,7 @@ def run_agent(query, mode='auto', session_id='', history=None, faculty='',
         session_id=session_id,
         history=history,
         faculty=faculty,
+        save_history=save_history,
         catalog_loader=catalog_loader,
         opac_fn=opac_fn,
         ir_fn=ir_fn

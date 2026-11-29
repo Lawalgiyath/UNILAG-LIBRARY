@@ -17,4 +17,7 @@ fwdfacultybasedcompilationofscopusandajolindexedj.zip
 # Secrets & Ogbon runtime state
 data/ogbon_config.json
 data/ogbon_sessions/
+data/unilag_auth.db
+data/*.db
+data/*.db-*
 

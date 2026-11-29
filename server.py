@@ -10,6 +10,7 @@ import os
 import random
 import datetime
 import ogbon_ai
+import auth
 
 PORT = int(os.environ.get('PORT', '8000'))
 DIRECTORY = os.path.dirname(os.path.abspath(__file__))
@@ -281,10 +282,24 @@ def search_unilag_opac(query, index="Anywhere", size=25):
         return None
 
 class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
+    def _client_ip(self):
+        xff = self.headers.get('X-Forwarded-For')
+        if xff:
+            return xff.split(',')[0].strip()[:64]
+        return (self.client_address[0] if self.client_address else 'unknown')[:64]
+
+    def _current_user(self):
+        return auth.get_user_from_cookie_header(self.headers.get('Cookie', ''))
+
     def end_headers(self):
         self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0')
         self.send_header('Pragma', 'no-cache')
         self.send_header('Expires', '0')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('X-Frame-Options', 'SAMEORIGIN')
+        self.send_header('Referrer-Policy', 'strict-origin-when-cross-origin')
+        self.send_header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+        self.send_header('X-XSS-Protection', '1; mode=block')
         super().end_headers()
 
     def do_OPTIONS(self):
@@ -298,11 +313,17 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         decoded_path = urllib.parse.unquote(parsed.path).lower()
 
-        # Restrict direct downloads of raw faculty journal spreadsheets and archives
-        if decoded_path.startswith('/downloads/faculty_journals') or (
-            decoded_path.startswith('/downloads/') and decoded_path.endswith(('.xls', '.xlsx'))
+        # Restrict direct downloads of raw faculty journal spreadsheets, secrets, databases, and repo metadata
+        if (
+            decoded_path.startswith('/downloads/faculty_journals')
+            or (decoded_path.startswith('/downloads/') and decoded_path.endswith(('.xls', '.xlsx')))
+            or 'ogbon_config' in decoded_path
+            or 'unilag_auth.db' in decoded_path
+            or '/ogbon_sessions' in decoded_path
+            or decoded_path.endswith(('.db', '.db-wal', '.db-shm', '.env', '.py', '.pyc'))
+            or '/.git' in decoded_path
         ):
-            self.send_json({'error': 'Direct spreadsheet downloads are restricted.'}, status=403)
+            self.send_json({'error': 'Access to this resource is restricted.'}, status=403)
             return
 
         # 1. LIVE UNILAG DSPACE 7 INSTITUTIONAL REPOSITORY SEARCH API (with Crossref UNILAG fallback)
@@ -660,6 +681,30 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.send_json(ogbon_ai.get_status())
             return
 
+        elif parsed.path == '/api/auth/challenge':
+            self.send_json(auth.create_human_challenge())
+            return
+
+        elif parsed.path == '/api/auth/me':
+            user = self._current_user()
+            if user:
+                self.send_json({'authenticated': True, 'user': user})
+            else:
+                self.send_json({'authenticated': False, 'user': None})
+            return
+
+        elif parsed.path == '/api/ogbon/chats':
+            user = self._current_user()
+            if not user:
+                self.send_json({'authenticated': False, 'chats': []})
+                return
+            self.send_json({'authenticated': True, 'chats': auth.list_user_chats(user['id'])})
+            return
+
+        elif parsed.path == '/api/admin/users-activity':
+            self.send_json(auth.get_admin_monitor_data())
+            return
+
         # Default: Serve static files
         return super().do_GET()
 
@@ -1008,20 +1053,37 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         elif parsed.path == '/api/ogbon/chat':
+            ip = self._client_ip()
+            ua = self.headers.get('User-Agent', '')
+            user = self._current_user()
+            ok_rl, retry = auth.check_rate_limit('ogbon_ai', (user['email'] if user else ip), max_requests=20, window_seconds=60)
+            if not ok_rl:
+                self.send_json({'error': 'Rate limit exceeded. Please wait {0}s before sending another message.'.format(retry)}, status=429)
+                return
             query = body.get('query') or body.get('message') or ''
             mode = body.get('mode', 'auto')
             session_id = body.get('session_id', '')
             history = body.get('history', [])
             faculty = body.get('faculty', '')
+            save_history = bool(body.get('save_history', False))
             if not str(query).strip():
                 self.send_json({'error': 'Please enter a question for Ogbon AI.'}, status=400)
                 return
+            auth.log_activity(
+                user['id'] if user else None,
+                user['email'] if user else '',
+                user['full_name'] if user else 'Guest',
+                user['matric_number'] if user else '',
+                user['account_type'] if user else 'GUEST',
+                'OGBON_QUERY', 'ogbon.html', str(query)[:200], ip, ua
+            )
             result = ogbon_ai.run_agent(
                 query=query,
                 mode=mode,
                 session_id=session_id,
                 history=history,
                 faculty=faculty,
+                save_history=save_history,
                 catalog_loader=load_journal_catalog,
                 opac_fn=search_unilag_opac,
                 ir_fn=search_crossref_unilag
@@ -1031,14 +1093,30 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         elif parsed.path == '/api/ogbon/stream':
+            ip = self._client_ip()
+            ua = self.headers.get('User-Agent', '')
+            user = self._current_user()
+            ok_rl, retry = auth.check_rate_limit('ogbon_ai', (user['email'] if user else ip), max_requests=20, window_seconds=60)
+            if not ok_rl:
+                self.send_json({'error': 'Rate limit exceeded. Please wait {0}s before sending another message.'.format(retry)}, status=429)
+                return
             query = body.get('query') or body.get('message') or ''
             mode = body.get('mode', 'auto')
             session_id = body.get('session_id', '')
             history = body.get('history', [])
             faculty = body.get('faculty', '')
+            save_history = bool(body.get('save_history', False))
             if not str(query).strip():
                 self.send_json({'error': 'Please enter a question for Ogbon AI.'}, status=400)
                 return
+            auth.log_activity(
+                user['id'] if user else None,
+                user['email'] if user else '',
+                user['full_name'] if user else 'Guest',
+                user['matric_number'] if user else '',
+                user['account_type'] if user else 'GUEST',
+                'OGBON_QUERY', 'ogbon.html', str(query)[:200], ip, ua
+            )
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
             self.send_header('Cache-Control', 'no-cache')
@@ -1054,6 +1132,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                     session_id=session_id,
                     history=history,
                     faculty=faculty,
+                    save_history=save_history,
                     catalog_loader=load_journal_catalog,
                     opac_fn=search_unilag_opac,
                     ir_fn=search_crossref_unilag
@@ -1077,9 +1156,132 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.send_json(res)
             return
 
+        elif parsed.path == '/api/ogbon/chats/save':
+            user = self._current_user()
+            if not user:
+                self.send_json({'error': 'Sign in to sync saved conversations.'}, status=401)
+                return
+            res, code = auth.save_user_chat(
+                user['id'],
+                body.get('id', ''),
+                body.get('title', ''),
+                body.get('mode', 'auto'),
+                body.get('messages', [])
+            )
+            self.send_json(res, status=code)
+            return
+
+        elif parsed.path == '/api/ogbon/chats/delete':
+            user = self._current_user()
+            if not user:
+                self.send_json({'error': 'Sign in required.'}, status=401)
+                return
+            res, code = auth.delete_user_chat(user['id'], body.get('id', ''))
+            self.send_json(res, status=code)
+            return
+
+        elif parsed.path == '/api/auth/signup':
+            res, code = auth.signup_user(
+                full_name=body.get('full_name', ''),
+                email_addr=body.get('email', ''),
+                matric_number=body.get('matric_number', ''),
+                faculty=body.get('faculty', ''),
+                password=body.get('password', ''),
+                challenge_token=body.get('challenge_token', ''),
+                challenge_answer=body.get('challenge_answer', ''),
+                honeypot=body.get('website_hp', ''),
+                ip_address=self._client_ip(),
+                user_agent=self.headers.get('User-Agent', '')
+            )
+            self.send_json(res, status=code)
+            return
+
+        elif parsed.path == '/api/auth/verify-email':
+            res, code = auth.verify_email_code(
+                email_addr=body.get('email', ''),
+                code=body.get('code', ''),
+                ip_address=self._client_ip(),
+                user_agent=self.headers.get('User-Agent', '')
+            )
+            self.send_json(res, status=code)
+            return
+
+        elif parsed.path == '/api/auth/resend-code':
+            res, code = auth.resend_verification_code(
+                email_addr=body.get('email', ''),
+                ip_address=self._client_ip(),
+                user_agent=self.headers.get('User-Agent', '')
+            )
+            self.send_json(res, status=code)
+            return
+
+        elif parsed.path == '/api/auth/login':
+            res, code, raw_tok = auth.login_user(
+                email_addr=body.get('email', ''),
+                password=body.get('password', ''),
+                challenge_token=body.get('challenge_token', ''),
+                challenge_answer=body.get('challenge_answer', ''),
+                honeypot=body.get('website_hp', ''),
+                ip_address=self._client_ip(),
+                user_agent=self.headers.get('User-Agent', '')
+            )
+            extra = None
+            if raw_tok:
+                extra = [('Set-Cookie', 'unilag_session={0}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800'.format(raw_tok))]
+            self.send_json(res, status=code, extra_headers=extra)
+            return
+
+        elif parsed.path == '/api/auth/logout':
+            auth.logout_cookie(self.headers.get('Cookie', ''), self._client_ip(), self.headers.get('User-Agent', ''))
+            extra = [('Set-Cookie', 'unilag_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0')]
+            self.send_json({'success': True}, status=200, extra_headers=extra)
+            return
+
+        elif parsed.path == '/api/activity/track':
+            user = self._current_user()
+            auth.log_activity(
+                user['id'] if user else None,
+                user['email'] if user else '',
+                user['full_name'] if user else 'Guest',
+                user['matric_number'] if user else '',
+                user['account_type'] if user else 'GUEST',
+                body.get('action', 'PAGE_VIEW'),
+                body.get('page', ''),
+                body.get('detail', ''),
+                self._client_ip(),
+                self.headers.get('User-Agent', '')
+            )
+            self.send_json({'ok': True})
+            return
+
+        elif parsed.path == '/api/admin/users/status':
+            res, code = auth.admin_update_user_status(body.get('user_id', 0), body.get('status', ''))
+            self.send_json(res, status=code)
+            return
+
+        elif parsed.path == '/api/admin/send-email':
+            to_email = str(body.get('to_email', '')).strip()
+            subject = str(body.get('subject', '')).strip() or 'UNILAG Library Notice'
+            message = str(body.get('message', '')).strip()
+            if not to_email or not message:
+                self.send_json({'error': 'Recipient email and message are required.'}, status=400)
+                return
+            ok, info = auth.send_library_email(to_email, subject, message)
+            auth.log_activity(
+                None, to_email, 'Admin Notice', '', 'ADMIN',
+                'ADMIN_EMAIL_SENT' if ok else 'ADMIN_EMAIL_FAILED',
+                'admin/index.html', 'Subject: {0} ({1})'.format(subject[:100], info),
+                self._client_ip(), self.headers.get('User-Agent', '')
+            )
+            if ok:
+                self.send_json({'success': True, 'message': 'Email sent to ' + to_email})
+            else:
+                self.send_json({'error': 'Email delivery failed: ' + info}, status=500)
+            return
+
         self.send_json({'error': 'Endpoint not found'}, status=404)
 
-    def send_json(self, data, status=200):
+    def send_json(self, data, status=200, extra_headers=None):
         body = json.dumps(data).encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')
@@ -1087,6 +1289,9 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
         self.send_header('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+        if extra_headers:
+            for k, v in extra_headers:
+                self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
 
