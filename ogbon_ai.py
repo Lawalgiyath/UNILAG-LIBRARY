@@ -157,9 +157,11 @@ KNOWLEDGE_BASE = [
         ],
         'content': (
             'Beyond the Main Library at Akoka, UNILAG Library coordinates 19 Faculty and College Libraries '
-            '(libraries.html), including Law, Engineering, Education, Science, Social Sciences, Arts, '
-            'Management Sciences, Environmental Sciences, Pharmacy, Dental Sciences, Basic Medical Sciences, '
-            'and Clinical Sciences (College of Medicine, Idi-Araba). The UNILAG Library Museum (museum.html) '
+            '(libraries.html): Architecture, Arts, Basic Clinical Sciences, Basic Medical Sciences, '
+            'Clinical Sciences, Communication & Media Studies, Computing & Informatics, Creative Arts, '
+            'Dental Sciences, Education, Engineering, Environmental Sciences, Health Professions, Law, '
+            'Life Sciences, Management Sciences, Pharmacy, Physical & Earth Sciences, and Social Sciences '
+            '(across Akoka and College of Medicine, Idi-Araba). The UNILAG Library Museum (museum.html) '
             'curates over 123 historical, cultural, and institutional artefacts.'
         )
     },

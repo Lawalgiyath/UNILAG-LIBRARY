@@ -6,6 +6,7 @@ from http.cookiejar import CookieJar
 import json
 import re
 from html import unescape
+import gzip
 import os
 import random
 import datetime
@@ -292,15 +293,47 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         return auth.get_user_from_cookie_header(self.headers.get('Cookie', ''))
 
     def end_headers(self):
-        self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0')
-        self.send_header('Pragma', 'no-cache')
-        self.send_header('Expires', '0')
+        p = urllib.parse.urlparse(self.path).path.lower()
+        if p.endswith(('.webp', '.png', '.jpg', '.jpeg', '.svg', '.ico', '.gif', '.woff', '.woff2')):
+            self.send_header('Cache-Control', 'public, max-age=86400')
+        elif p.endswith(('.css', '.js')):
+            self.send_header('Cache-Control', 'public, max-age=300')
+        else:
+            self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0')
+            self.send_header('Pragma', 'no-cache')
+            self.send_header('Expires', '0')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('X-Frame-Options', 'SAMEORIGIN')
         self.send_header('Referrer-Policy', 'strict-origin-when-cross-origin')
         self.send_header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
         self.send_header('X-XSS-Protection', '1; mode=block')
         super().end_headers()
+
+    def _serve_static_gzip_if_supported(self, decoded_path):
+        """Serve text static assets (HTML/CSS/JS/JSON/SVG) with gzip compression when client accepts gzip."""
+        if 'gzip' not in (self.headers.get('Accept-Encoding') or '').lower():
+            return False
+        if not decoded_path.endswith(('.html', '.css', '.js', '.json', '.svg')) and decoded_path != '/':
+            return False
+        rel = 'index.html' if decoded_path == '/' else decoded_path.lstrip('/')
+        full_path = os.path.normpath(os.path.join(DIRECTORY, rel))
+        if not full_path.startswith(os.path.normpath(DIRECTORY)) or not os.path.isfile(full_path):
+            return False
+        try:
+            with open(full_path, 'rb') as f:
+                raw = f.read()
+            gz = gzip.compress(raw, compresslevel=5)
+            ctype = self.guess_type(full_path)
+            self.send_response(200)
+            self.send_header('Content-Type', ctype)
+            self.send_header('Content-Encoding', 'gzip')
+            self.send_header('Vary', 'Accept-Encoding')
+            self.send_header('Content-Length', str(len(gz)))
+            self.end_headers()
+            self.wfile.write(gz)
+            return True
+        except Exception:
+            return False
 
     def do_OPTIONS(self):
         self.send_response(204)
@@ -705,7 +738,9 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.send_json(auth.get_admin_monitor_data())
             return
 
-        # Default: Serve static files
+        # Default: Serve static files (with gzip compression for text/HTML/CSS/JS/SVG)
+        if self._serve_static_gzip_if_supported(decoded_path):
+            return
         return super().do_GET()
 
     def do_POST(self):
@@ -1283,8 +1318,14 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
     def send_json(self, data, status=200, extra_headers=None):
         body = json.dumps(data).encode('utf-8')
+        use_gz = len(body) > 1024 and 'gzip' in (self.headers.get('Accept-Encoding') or '').lower()
+        if use_gz:
+            body = gzip.compress(body, compresslevel=5)
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')
+        if use_gz:
+            self.send_header('Content-Encoding', 'gzip')
+            self.send_header('Vary', 'Accept-Encoding')
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
