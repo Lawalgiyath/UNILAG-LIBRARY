@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Ogbon v2 — University of Lagos Library Agentic AI Engine (Groq-Powered)
+Ogbon v2 - University of Lagos Library Agentic AI Engine (Groq-Powered)
 Python 3.6.9+ stdlib-only architecture:
   - Frontier Groq LLM Brain (openai/gpt-oss-120b -> qwen/qwen3.8-27b -> openai/gpt-oss-20b)
   - True multi-step native tool calling & parallel tool execution
@@ -1029,7 +1029,7 @@ def _build_system_prompt(mode='auto', faculty='', memory_summary=''):
         ),
         'auto': (
             'Automatically understand the user\'s true intent (including typos, shorthand, follow-up references like "it"/"that", '
-            'Nigerian English, or Pidgin) and choose the right tool(s) — or reply directly with zero tools for greetings, thanks, or pure reasoning follow-ups.'
+            'Nigerian English, or Pidgin) and choose the right tool(s) - or reply directly with zero tools for greetings, thanks, or pure reasoning follow-ups.'
         )
     }.get(mode, '')
 
@@ -1040,7 +1040,7 @@ def _build_system_prompt(mode='auto', faculty='', memory_summary=''):
         "You are Ogbon (Yoruba for Wisdom), the official Agentic AI Research, Study & Library Assistant "
         "for the University of Lagos (UNILAG) Library, Akoka, Lagos, Nigeria.\n\n"
         "CORE BEHAVIOR (Genspark / Claude Standard):\n"
-        "1. Understand what the user ACTUALLY means — handle typos ('how re you', 'whos professor chika'), casual phrasing, Nigerian English/Pidgin "
+        "1. Understand what the user ACTUALLY means - handle typos ('how re you', 'whos professor chika'), casual phrasing, Nigerian English/Pidgin "
         "('how I fit borrow book?'), and multi-turn pronouns ('what about postgrads?', 'find Q1 journals for that topic') using the conversation history and memory summary.\n"
         "2. Decide thoughtfully whether tools are needed:\n"
         "   - For simple greetings, small talk, thanks, or conversational follow-ups you already have context for: reply directly, warmly, and concisely without calling tools.\n"
@@ -1053,7 +1053,7 @@ def _build_system_prompt(mode='auto', faculty='', memory_summary=''):
         "3. Grounding & Citations: Only cite URLs, DOIs, ISSNs, CiteScores, and UNILAG policies that came directly from your tool results. "
         "Format citations cleanly as clickable Markdown links `[Title](url)`.\n"
         "4. Style & Visuals: Clear, well-structured, authoritative academic prose with Markdown headings, tables, and bullet lists. "
-        "Do NOT use emojis anywhere. Use proper LaTeX math delimiters (`\\( ... \\)` inline and `\\[ ... \\]` display) for equations and symbols. "
+        "Do NOT use emojis or em dashes anywhere (use commas, colons, or standard hyphens instead). Use proper LaTeX math delimiters (`\\( ... \\)` inline and `\\[ ... \\]` display) for equations and symbols. "
         "Whenever a concept benefits from a visual illustration (such as electrical circuits like Thevenin's theorem, system architectures, flowcharts, "
         "geometric/scientific diagrams, or biological pathways), generate a clean, legible vector SVG diagram inside a fenced ```svg ... ``` block "
         "(using viewBox=\"0 0 560 220\", clean labels, and UNILAG palette: #6C0000 oxblood, #C59B27 gold, #1E1916 ink, #FCFBF8 background) instead of messy ASCII art.\n"
@@ -1712,7 +1712,7 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
             ev_text = '\n\n'.join(ev_blocks)[:12000]
             synth_user = (
                 clean_q
-                + '\n\n[VERIFIED LIVE TOOL RESULTS — DO NOT OUTPUT XML OR CALL MORE TOOLS. '
+                + '\n\n[VERIFIED LIVE TOOL RESULTS - DO NOT OUTPUT XML OR CALL MORE TOOLS. '
                 + 'Synthesize a clear, direct, accurate answer grounded strictly in these results. '
                 + 'If a person or fact is ambiguous or not conclusively identified in the results, say what was found clearly and ask for a surname or department.]\n\n'
                 + ev_text
@@ -1830,7 +1830,7 @@ def analyze_security_threats(threats, blocked_ips, pending_approvals):
         ]
     }
     prompt = (
-        'You are the UNILAG Library Security Sentinel Analyst (ADVISORY ONLY — you CANNOT execute bans, deletions, or shell commands).\n'
+        'You are the UNILAG Library Security Sentinel Analyst (ADVISORY ONLY - you CANNOT execute bans, deletions, or shell commands).\n'
         'Analyze the recent security telemetry JSON below and produce a concise, practical report for the Library Systems Administrator with:\n'
         '1. Overall Threat Level (LOW / ELEVATED / HIGH)\n'
         '2. Key Attack Patterns Detected (e.g. prompt injection, SQLi/secret probes, brute force, bot bursts, or normal campus traffic)\n'

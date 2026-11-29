@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>&#7884;gb&#7885;&#769;n AI &mdash; Research, Study &amp; Library Assistant | UNILAG Library</title>
+  <title>&#7884;gb&#7885;&#769;n AI | Research, Study &amp; Library Assistant | UNILAG Library</title>
   <meta name="description"
     content="Ogbon is the University of Lagos Library agentic AI assistant for library FAQs, academic study coaching, live scholarly research, visual diagrams, and accredited journal recommendations.">
   <meta name="theme-color" content="#6C0000">
@@ -967,7 +967,7 @@
         <h1 class="display">Ask <em class="ital ox">&#7884;gb&#7885;&#769;n</em>.</h1>
         <div class="ph-sub">
           <p class="lede" data-reveal>The University of Lagos Library&rsquo;s intelligent research, study, and
-            publishing companion &mdash; with worked equations, visual diagrams, live UNILAG theses &amp; OPAC search,
+            publishing companion - with worked equations, visual diagrams, live UNILAG theses &amp; OPAC search,
             and accredited journal guidance across all 19 faculties.</p>
         </div>
       </div>
@@ -1060,8 +1060,10 @@
             <div class="og-chat-top">
               <div class="og-chat-top-title">
                 <div class="og-crest-badge" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                    <path d="M12 2L14.8 8.5L21.5 11.2L14.8 14L12 20.5L9.2 14L2.5 11.2L9.2 8.5L12 2Z" />
+                  <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 18.5V7.5c0-.8.6-1.4 1.4-1.5 2.4-.2 5 .5 7.6 2.2 2.6-1.7 5.2-2.4 7.6-2.2.8.1 1.4.7 1.4 1.5v11c0 .8-.7 1.4-1.5 1.4-2.3-.1-4.8.5-7.5 2.1-2.7-1.6-5.2-2.2-7.5-2.1-.8 0-1.5-.6-1.5-1.4z" />
+                    <path d="M12 8.2V22" />
+                    <path d="M12 1.6l1.1 2.5 2.5 1.1-2.5 1.1L12 8.8l-1.1-2.5-2.5-1.1 2.5-1.1L12 1.6z" fill="#C59B27" stroke="#C59B27" stroke-width="0.6" />
                   </svg>
                 </div>
                 <div>
@@ -1226,7 +1228,26 @@
       }
 
       var currentUser = null;
+      var guestRemaining = 5;
+      var guestLimit = 5;
       var savedChats = [];
+
+      function extractFirstName(fullName) {
+        var parts = String(fullName || '').trim().split(/\s+/);
+        var titles = { 'prof': 1, 'prof.': 1, 'dr': 1, 'dr.': 1, 'mr': 1, 'mr.': 1, 'mrs': 1, 'mrs.': 1, 'ms': 1, 'ms.': 1, 'engr': 1, 'engr.': 1, 'arc': 1, 'arc.': 1, 'barr': 1, 'barr.': 1 };
+        for (var i = 0; i < parts.length; i++) {
+          if (parts[i] && !titles[parts[i].toLowerCase()]) return parts[i];
+        }
+        return parts[0] || '';
+      }
+
+      function updateGuestAccountCard() {
+        if (currentUser) return;
+        accountCardEl.innerHTML =
+          '<div><strong>Guest Preview</strong><br>' +
+          '<span style="font-size:11px;color:#6b6058">' + guestRemaining + ' of ' + guestLimit + ' free questions left</span></div>' +
+          '<a href="login.html?next=/ogbon.html">Sign In</a>';
+      }
       var prefs = { saveHistory: true, mode: 'auto' };
       try {
         var p = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
@@ -1336,9 +1357,17 @@
 
       function renderThread() {
         if (!state.messages.length) {
+          var firstName = currentUser ? extractFirstName(currentUser.full_name) : '';
+          var greetTitle = firstName
+            ? ('Hey ' + escapeHtml(firstName) + ', how can I help you today?')
+            : 'Welcome to &#7884;gb&#7885;&#769;n, UNILAG Library Intelligence';
+          var guestNote = currentUser
+            ? ''
+            : '<div style="margin:0 auto 14px;display:inline-block;padding:5px 12px;border-radius:999px;background:#FAF4E4;border:1px solid rgba(197,155,39,0.45);font-family:IBM Plex Mono,monospace;font-size:11px;color:#6b4e09">Guest Mode: ' + guestRemaining + ' of ' + guestLimit + ' free questions remaining &bull; <a href="login.html?next=/ogbon.html" style="color:#6C0000;font-weight:700">Sign in for unlimited</a></div>';
           threadEl.innerHTML = [
             '<div class="og-welcome">',
-            '  <h3>Welcome to &#7884;gb&#7885;&#769;n &mdash; UNILAG Library Intelligence</h3>',
+            '  <h3>' + greetTitle + '</h3>',
+            guestNote,
             '  <p>Ask naturally in plain English or Pidgin, request worked equations with visual diagrams, explore UNILAG theses and OpenAlex papers, or find accredited journals across all 19 faculties.</p>',
             '  <div class="og-prompts-grid">',
             '    <button type="button" class="og-prompt-chip" data-m="study" data-q="Explain Thevenin\'s theorem with a clear circuit diagram, worked numerical example, and 2 self-test questions.">',
@@ -1464,7 +1493,14 @@
             var errJson = {};
             try { errJson = await resp.json(); } catch (e) { }
             if (resp.status === 401 && errJson.login_required) {
-              window.location.href = errJson.login_url || 'login.html?next=/ogbon.html';
+              guestRemaining = 0;
+              updateGuestAccountCard();
+              state.messages.push({
+                role: 'assistant',
+                content: errJson.error || 'Please sign in to continue using Ogbon AI.',
+                html: '<p><strong>Free Guest Limit Reached (5/5)</strong></p><p>' + escapeHtml(errJson.error || 'You have used your 5 free Ogbon AI questions. Please sign in to continue with unlimited access.') + '</p><p><a href="' + escapeHtml(errJson.login_url || 'login.html?next=/ogbon.html') + '" style="display:inline-block;padding:8px 16px;background:#6C0000;color:#fff;border-radius:9px;text-decoration:none;font-weight:600">Sign In or Create Account</a></p>',
+                tools: []
+              });
               return;
             }
             throw new Error(errJson.error || ('HTTP ' + resp.status));
@@ -1507,6 +1543,11 @@
 
           if (!finalData) throw new Error('Stream ended unexpectedly');
           if (finalData.session_id) state.sessionId = finalData.session_id;
+          if (typeof finalData.guest_remaining === 'number') {
+            guestRemaining = finalData.guest_remaining;
+            if (typeof finalData.guest_limit === 'number') guestLimit = finalData.guest_limit;
+            updateGuestAccountCard();
+          }
           var toolsList = (finalData.tools_used || []).slice();
           if (finalData.compacted) toolsList.push('Context Auto-Compacted');
           state.messages.push({
@@ -1622,13 +1663,14 @@
         }).catch(function () { });
       });
 
-      // Load authenticated patron + synced saved chats
+      // Load authenticated patron + synced saved chats (or guest remaining quota)
       fetch('/api/auth/me')
         .then(function (r) { return r.json(); })
         .then(function (res) {
           if (res && res.authenticated && res.user) {
             currentUser = res.user;
-            if (topAuthLink) topAuthLink.textContent = currentUser.full_name.split(' ')[0];
+            var fn = extractFirstName(currentUser.full_name);
+            if (topAuthLink) topAuthLink.textContent = fn || currentUser.full_name.split(' ')[0];
             if (currentUser.faculty && facultyEl) {
               Array.prototype.forEach.call(facultyEl.options, function (opt) {
                 if (opt.value.toLowerCase() === currentUser.faculty.toLowerCase()) {
@@ -1643,7 +1685,13 @@
               escapeHtml(currentUser.account_type === 'UNILAG' ? 'UNILAG Verified' : 'External Patron') +
               '</span></div><a href="login.html">Account</a>';
             syncModeUI();
+            renderThread();
             return fetch('/api/ogbon/chats').then(function (r2) { return r2.json(); });
+          } else if (res && typeof res.guest_remaining === 'number') {
+            guestRemaining = res.guest_remaining;
+            if (typeof res.guest_limit === 'number') guestLimit = res.guest_limit;
+            updateGuestAccountCard();
+            renderThread();
           }
           return null;
         })

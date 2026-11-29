@@ -37,6 +37,7 @@ SENTINEL_LOCK = threading.Lock()
 _RATE_BUCKETS = {}
 _SESSION_CACHE = {}       # token_hash -> (expires_monotonic, user_dict)
 _ADMIN_SESSION_CACHE = {} # token_hash -> expires_monotonic
+_GUEST_AI_CACHE = {}      # ip -> (count, window_start)
 _CFG_CACHE = {'ts': 0.0, 'data': None}
 _ACTIVITY_QUEUE = collections.deque(maxlen=2000)
 _IP_BANS = {}             # ip -> {'reason': ..., 'expires_at': float, 'score': int}
@@ -240,6 +241,11 @@ def init_db():
                     resolved_at TEXT DEFAULT '',
                     resolved_by TEXT DEFAULT ''
                 );
+                CREATE TABLE IF NOT EXISTS guest_ai_usage (
+                    ip_address TEXT PRIMARY KEY,
+                    used_count INTEGER NOT NULL DEFAULT 0,
+                    window_start REAL NOT NULL
+                );
                 CREATE INDEX IF NOT EXISTS idx_activity_created ON activity_logs(created_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_users_type ON users(account_type);
                 CREATE INDEX IF NOT EXISTS idx_saved_chats_user ON saved_chats(user_id, updated_at DESC);
@@ -280,6 +286,71 @@ init_db()
 # ---------------------------------------------------------------------------
 # Rate Limiting & Cryptographic Helpers
 # ---------------------------------------------------------------------------
+
+GUEST_AI_LIMIT = 5
+GUEST_AI_WINDOW = 86400  # 24 hours
+
+
+def get_guest_ai_remaining(ip_address):
+    """Return (remaining_int, limit_int) for an unauthenticated IP over a 24h window."""
+    ip = str(ip_address or 'unknown').strip()[:64]
+    now = time.time()
+    with CACHE_LOCK:
+        cached = _GUEST_AI_CACHE.get(ip)
+        if cached:
+            cnt, ws = cached
+            if (now - ws) < GUEST_AI_WINDOW:
+                return max(0, GUEST_AI_LIMIT - cnt), GUEST_AI_LIMIT
+            return GUEST_AI_LIMIT, GUEST_AI_LIMIT
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            row = conn.execute('SELECT used_count, window_start FROM guest_ai_usage WHERE ip_address = ?', (ip,)).fetchone()
+            if not row or (now - float(row['window_start'] or 0)) >= GUEST_AI_WINDOW:
+                with CACHE_LOCK:
+                    _GUEST_AI_CACHE[ip] = (0, now)
+                return GUEST_AI_LIMIT, GUEST_AI_LIMIT
+            cnt = int(row['used_count'] or 0)
+            ws = float(row['window_start'])
+            with CACHE_LOCK:
+                _GUEST_AI_CACHE[ip] = (cnt, ws)
+            return max(0, GUEST_AI_LIMIT - cnt), GUEST_AI_LIMIT
+        finally:
+            conn.close()
+
+
+def consume_guest_ai_quota(ip_address):
+    """Atomically check and consume 1 free guest Ogbon AI query for this IP. Returns (allowed, remaining, limit)."""
+    ip = str(ip_address or 'unknown').strip()[:64]
+    now = time.time()
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            row = conn.execute('SELECT used_count, window_start FROM guest_ai_usage WHERE ip_address = ?', (ip,)).fetchone()
+            if not row or (now - float(row['window_start'] or 0)) >= GUEST_AI_WINDOW:
+                new_cnt = 1
+                ws = now
+            else:
+                cur_cnt = int(row['used_count'] or 0)
+                ws = float(row['window_start'])
+                if cur_cnt >= GUEST_AI_LIMIT:
+                    with CACHE_LOCK:
+                        _GUEST_AI_CACHE[ip] = (cur_cnt, ws)
+                    return False, 0, GUEST_AI_LIMIT
+                new_cnt = cur_cnt + 1
+            conn.execute(
+                'INSERT OR REPLACE INTO guest_ai_usage (ip_address, used_count, window_start) VALUES (?, ?, ?)',
+                (ip, new_cnt, ws)
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    with CACHE_LOCK:
+        if len(_GUEST_AI_CACHE) > 3000:
+            _GUEST_AI_CACHE.clear()
+        _GUEST_AI_CACHE[ip] = (new_cnt, ws)
+    return True, max(0, GUEST_AI_LIMIT - new_cnt), GUEST_AI_LIMIT
+
 
 def check_rate_limit(bucket, key, max_requests=20, window_seconds=60):
     """Thread-safe sliding-window rate limiter. Returns (allowed_bool, retry_after_sec)."""
@@ -665,7 +736,7 @@ def signup_user(full_name, email_addr, matric_number, faculty, password,
         '{2}\n\n'
         'If you did not create this account, please ignore this email or contact library@unilag.edu.ng.'
     ).format(name, verify_code, notice_line)
-    _send_email_async(em, 'UNILAG Library — Email Verification Code ({0})'.format(verify_code), plain)
+    _send_email_async(em, 'UNILAG Library - Email Verification Code ({0})'.format(verify_code), plain)
 
     return {
         'success': True,
@@ -733,7 +804,7 @@ def resend_verification_code(email_addr, ip_address='', user_agent=''):
         'Hello {0},\n\nYour new UNILAG Library verification code is: {1}\n'
         'This code expires in 15 minutes.'
     ).format(user['full_name'], verify_code)
-    _send_email_async(em, 'UNILAG Library — New Verification Code ({0})'.format(verify_code), plain)
+    _send_email_async(em, 'UNILAG Library - New Verification Code ({0})'.format(verify_code), plain)
     return {'success': True, 'message': 'A new verification code has been sent to {0}.'.format(em)}, 200
 
 
@@ -775,7 +846,7 @@ def login_user(email_addr, password, challenge_token, challenge_answer, honeypot
                 if fails >= 5:
                     log_activity(user['id'], em, user['full_name'], user['matric_number'], user['account_type'], 'LOCKOUT_TRIGGERED', 'login.html', '5 failed passwords; locked 15m', ip_address, user_agent)
                     alert_plain = (
-                        'Security Alert — University of Lagos Library Portal\n\n'
+                        'Security Alert - University of Lagos Library Portal\n\n'
                         'Hello {0},\n\n'
                         'We detected 5 consecutive failed sign-in attempts on your account ({1}) from IP {2} at {3}.\n'
                         'For your protection, your account has been temporarily locked for 15 minutes.\n\n'
@@ -954,15 +1025,15 @@ def request_password_reset(email_addr, challenge_token, challenge_answer, honeyp
             conn.close()
 
     plain = (
-        'University of Lagos Library — Password Reset Code\n\n'
+        'University of Lagos Library - Password Reset Code\n\n'
         'Hello {0},\n\n'
         'We received a request to reset the password for your UNILAG Library Portal account ({1}) from IP {2}.\n\n'
         'Your 6-digit password reset code is: {3}\n\n'
         'This code expires in 15 minutes and can only be used once.\n'
-        'If you did not request this reset, you can safely ignore this email — your password has not changed.\n\n'
+        'If you did not request this reset, you can safely ignore this email - your password has not changed.\n\n'
         'University of Lagos Main Library, Akoka'
     ).format(user['full_name'], em, ip_address or 'Unknown', code)
-    _send_email_async(em, 'UNILAG Library — Password Reset Code ({0})'.format(code), plain)
+    _send_email_async(em, 'UNILAG Library - Password Reset Code ({0})'.format(code), plain)
     log_activity(user['id'], em, user['full_name'], user['matric_number'], user['account_type'], 'PASSWORD_RESET_REQUESTED', 'login.html', '6-digit reset code issued', ip_address, user_agent)
     return {'success': True, 'message': generic_msg}, 200
 
@@ -1023,13 +1094,13 @@ def complete_password_reset(email_addr, code, new_password, ip_address='', user_
     _purge_user_session_cache(user_id=uid)
     log_activity(uid, em, uname, umat, utype, 'PASSWORD_RESET_SUCCESS', 'login.html', 'Password changed; all prior sessions revoked', ip_address, user_agent)
     confirm_plain = (
-        'Security Confirmation — University of Lagos Library Portal\n\n'
+        'Security Confirmation - University of Lagos Library Portal\n\n'
         'Hello {0},\n\n'
         'Your password for {1} was successfully reset from IP {2} at {3}.\n'
         'For your safety, all previous active sessions have been signed out.\n\n'
         'If you did not perform this action, contact library@unilag.edu.ng immediately.'
     ).format(uname, em, ip_address or 'Unknown', _now_iso())
-    _send_email_async(em, 'UNILAG Library — Your Password Was Reset', confirm_plain)
+    _send_email_async(em, 'UNILAG Library - Your Password Was Reset', confirm_plain)
     return {'success': True, 'message': 'Password updated successfully! All old sessions were signed out. Please sign in now.'}, 200
 
 
@@ -1394,7 +1465,7 @@ def ban_ip(ip_address, reason, score=60, duration_seconds=1800, user_agent=''):
         cfg = _load_config()
         alert_to = cfg.get('security_alert_email') or cfg.get('smtp_user') or 'library@unilag.edu.ng'
         body = (
-            'UNILAG Library Security Sentinel — Automated Intrusion Block\n\n'
+            'UNILAG Library Security Sentinel - Automated Intrusion Block\n\n'
             'IP Address: {0}\n'
             'Threat Score: {1}/60\n'
             'Reason: {2}\n'
@@ -1457,7 +1528,7 @@ def propose_sentinel_action(action_type, target, reason, score=60, user_agent=''
         cfg = _load_config()
         alert_to = cfg.get('security_alert_email') or cfg.get('smtp_user') or 'library@unilag.edu.ng'
         body = (
-            'UNILAG Library Security Sentinel — Admin Approval Required\n\n'
+            'UNILAG Library Security Sentinel - Admin Approval Required\n\n'
             'A high-risk threat pattern was detected. Per Sentinel safety guardrails, no IP ban or account suspension was applied automatically.\n\n'
             'Proposed Action: {0}\n'
             'Target: {1}\n'

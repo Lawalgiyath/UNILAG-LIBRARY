@@ -15,8 +15,8 @@
         page: pageName,
         detail: document.title ? document.title.slice(0, 100) : pageName
       })
-    }).catch(function () {});
-  } catch (e) {}
+    }).catch(function () { });
+  } catch (e) { }
 
   // 2. Inject Sign In / Patron Account link into topbar on every page
   try {
@@ -40,8 +40,8 @@
           lnk.textContent = res.user.full_name.split(' ')[0] + ' (' + (res.user.account_type === 'UNILAG' ? 'UNILAG' : 'Guest') + ')';
         }
       })
-      .catch(function () {});
-  } catch (e) {}
+      .catch(function () { });
+  } catch (e) { }
 
   if (window.OGBON_FULL_PAGE || /(?:^|\/)(ogbon|login)\.html$/i.test(window.location.pathname)) {
     return;
@@ -85,7 +85,7 @@
           ],
           throwOnError: false
         });
-      } catch (e) {}
+      } catch (e) { }
     }
   }
 
@@ -169,9 +169,10 @@
   root.innerHTML = [
     '<div id="ogbon-panel" role="dialog" aria-label="Ogbon UNILAG Library AI Assistant">',
     '  <div class="ogw-head">',
-    '    <div class="ogw-title">',
-    '      <strong>&#7884;gb&#7885;&#769;n AI</strong>',
-    '      <span>UNILAG Study, Search &amp; Library Agent</span>',
+    '    <div class="ogw-title" style="display:flex;flex-direction:row;align-items:center;gap:9px">',
+    '      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M3 18.5V7.5c0-.8.6-1.4 1.4-1.5 2.4-.2 5 .5 7.6 2.2 2.6-1.7 5.2-2.4 7.6-2.2.8.1 1.4.7 1.4 1.5v11c0 .8-.7 1.4-1.5 1.4-2.3-.1-4.8.5-7.5 2.1-2.7-1.6-5.2-2.2-7.5-2.1-.8 0-1.5-.6-1.5-1.4z"/><path d="M12 8.2V22"/><path d="M12 1.6l1.1 2.5 2.5 1.1-2.5 1.1L12 8.8l-1.1-2.5-2.5-1.1 2.5-1.1L12 1.6z" fill="#C59B27" stroke="#C59B27" stroke-width="0.6"/></svg>',
+    '      <div><strong style="display:block">&#7884;gb&#7885;&#769;n AI</strong>',
+    '      <span id="ogwSubLabel">UNILAG Study, Search &amp; Library Agent</span></div>',
     '    </div>',
     '    <div class="ogw-head-actions">',
     '      <button type="button" class="ogw-link" id="ogwClear">New</button>',
@@ -192,7 +193,7 @@
     '  </form>',
     '</div>',
     '<button type="button" id="ogbon-fab" aria-expanded="false" aria-controls="ogbon-panel">',
-    '  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2L14.8 8.5L21.5 11.2L14.8 14L12 20.5L9.2 14L2.5 11.2L9.2 8.5L12 2Z"/></svg>',
+    '  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18.5V7.5c0-.8.6-1.4 1.4-1.5 2.4-.2 5 .5 7.6 2.2 2.6-1.7 5.2-2.4 7.6-2.2.8.1 1.4.7 1.4 1.5v11c0 .8-.7 1.4-1.5 1.4-2.3-.1-4.8.5-7.5 2.1-2.7-1.6-5.2-2.2-7.5-2.1-.8 0-1.5-.6-1.5-1.4z"/><path d="M12 8.2V22"/><path d="M12 1.6l1.1 2.5 2.5 1.1-2.5 1.1L12 8.8l-1.1-2.5-2.5-1.1 2.5-1.1L12 1.6z" fill="#C59B27" stroke="#C59B27" stroke-width="0.6"/></svg>',
     '  <span>Ask &#7884;gb&#7885;&#769;n</span>',
     '  <span class="og-badge">AI</span>',
     '</button>'
@@ -210,6 +211,42 @@
   var modesEl = document.getElementById('ogwModes');
 
   var state = { mode: 'auto', sessionId: newSid(), messages: [] };
+  var currentUser = null;
+  var guestRemaining = 5;
+  var guestLimit = 5;
+  var subLabelEl = document.getElementById('ogwSubLabel');
+
+  function extractFirstName(fullName) {
+    var parts = String(fullName || '').trim().split(/\s+/);
+    var titles = { 'prof': 1, 'prof.': 1, 'dr': 1, 'dr.': 1, 'mr': 1, 'mr.': 1, 'mrs': 1, 'mrs.': 1, 'ms': 1, 'ms.': 1, 'engr': 1, 'engr.': 1, 'arc': 1, 'arc.': 1, 'barr': 1, 'barr.': 1 };
+    for (var i = 0; i < parts.length; i++) {
+      if (parts[i] && !titles[parts[i].toLowerCase()]) return parts[i];
+    }
+    return parts[0] || '';
+  }
+
+  function updateSubLabel() {
+    if (!subLabelEl) return;
+    if (currentUser) {
+      subLabelEl.textContent = 'Signed in as ' + extractFirstName(currentUser.full_name) + ' (Unlimited)';
+    } else {
+      subLabelEl.textContent = 'Guest Preview: ' + guestRemaining + '/' + guestLimit + ' free questions left';
+    }
+  }
+
+  fetch('/api/auth/me')
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (d && d.authenticated && d.user) {
+        currentUser = d.user;
+      } else if (d && typeof d.guest_remaining === 'number') {
+        guestRemaining = d.guest_remaining;
+        if (typeof d.guest_limit === 'number') guestLimit = d.guest_limit;
+      }
+      updateSubLabel();
+      if (!state.messages.length) renderMessages();
+    })
+    .catch(function () { });
   try {
     var saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null');
     if (saved && Array.isArray(saved.messages)) {
@@ -217,7 +254,7 @@
       if (saved.mode) state.mode = saved.mode;
       if (saved.sessionId) state.sessionId = saved.sessionId;
     }
-  } catch (e) {}
+  } catch (e) { }
 
   function saveState() {
     try {
@@ -226,7 +263,7 @@
         sessionId: state.sessionId,
         messages: state.messages.slice(-14)
       }));
-    } catch (e) {}
+    } catch (e) { }
   }
 
   function escapeHtml(str) {
@@ -235,9 +272,13 @@
 
   function renderMessages() {
     if (!state.messages.length) {
+      var fn = currentUser ? extractFirstName(currentUser.full_name) : '';
+      var intro = fn
+        ? '<p><strong>Hey ' + escapeHtml(fn) + ', how can I help you today?</strong></p>'
+        : '<p>Welcome. I am <strong>&#7884;gb&#7885;&#769;n</strong>, the University of Lagos Library AI assistant (' + guestRemaining + ' of ' + guestLimit + ' free guest questions).</p>';
       bodyEl.innerHTML = [
         '<div class="ogw-msg bot">',
-        '  <p>Welcome. I am <strong>&#7884;gb&#7885;&#769;n</strong>, the University of Lagos Library AI assistant.</p>',
+        '  ' + intro,
         '  <p>Ask me about borrowing books, worked equations &amp; diagrams, UNILAG theses, or accredited Scopus/AJOL journals.</p>',
         '</div>',
         '<div class="ogw-starters">',
@@ -342,12 +383,14 @@
       });
       if (!res.ok || !res.body) {
         var errBody = {};
-        try { errBody = await res.json(); } catch (e) {}
+        try { errBody = await res.json(); } catch (e) { }
         if (res.status === 401 && errBody.login_required) {
+          guestRemaining = 0;
+          updateSubLabel();
           state.messages.push({
             role: 'assistant',
-            content: 'Sign in required to use Ogbon AI.',
-            html: '<p><strong>Sign in required:</strong> Please <a href="login.html?next=/ogbon.html">sign in or create a UNILAG / External account</a> to chat with &#7884;gb&#7885;&#769;n AI.</p>',
+            content: errBody.error || 'Free guest limit reached. Please sign in to continue.',
+            html: '<p><strong>Free Guest Limit Reached (5/5)</strong></p><p>' + escapeHtml(errBody.error || 'You have used your 5 free Ogbon AI questions.') + ' Please <a href="login.html?next=/ogbon.html">sign in or create an account</a> for unlimited access.</p>',
             tools: []
           });
           saveState();
@@ -393,6 +436,11 @@
 
       if (!finalData) throw new Error('Stream ended unexpectedly');
       if (finalData.session_id) state.sessionId = finalData.session_id;
+      if (typeof finalData.guest_remaining === 'number') {
+        guestRemaining = finalData.guest_remaining;
+        if (typeof finalData.guest_limit === 'number') guestLimit = finalData.guest_limit;
+        updateSubLabel();
+      }
       state.messages.push({
         role: 'assistant',
         content: finalData.reply_markdown || streamedText,
@@ -425,7 +473,7 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ session_id: oldSid })
-    }).catch(function () {});
+    }).catch(function () { });
   });
 
   modesEl.addEventListener('click', function (e) {

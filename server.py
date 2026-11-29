@@ -347,7 +347,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             return False
         if not os.path.isfile(full_path):
             return False
-        is_text = decoded_path == '/' or decoded_path.endswith(('.html', '.css', '.js', '.json', '.svg'))
+        is_text = decoded_path == '/' or decoded_path.endswith(('.html', '.css', '.js', '.json', '.svg', '.txt'))
         is_img = decoded_path.endswith(('.webp', '.jpg', '.jpeg', '.png', '.ico', '.gif'))
         if not (is_text or is_img):
             return False
@@ -447,25 +447,37 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'error': 'Access to this resource is restricted.'}, status=403)
             return
 
-        # SERVER-SIDE LOGIN WALL + RATE LIMITING FOR SUBSCRIBED DATABASES & OGBON AI
-        if decoded_path in ('/databases.html', '/ogbon.html'):
-            ip = self._client_ip()
-            ua = self.headers.get('User-Agent', '')
+        # SERVER-SIDE LOGIN WALL + RATE LIMITING FOR SUBSCRIBED DATABASES (Ogbon AI allows 5 free guest queries before login)
+        if decoded_path == '/databases.html':
             user = self._current_user()
             if not user:
-                auth.log_activity(None, '', 'Guest', '', 'GUEST', 'UNAUTHORIZED_ACCESS', decoded_path.lstrip('/'), 'Redirected to login wall', ip, ua)
+                auth.log_activity(None, '', 'Guest', '', 'GUEST', 'UNAUTHORIZED_ACCESS', 'databases.html', 'Redirected to login wall', ip, ua)
                 self.send_response(302)
                 self.send_header('Location', '/login.html?next=' + urllib.parse.quote(decoded_path))
                 self.end_headers()
                 return
-            bucket = 'databases_access' if decoded_path == '/databases.html' else 'ogbon_page'
-            ok_rl, retry = auth.check_rate_limit(bucket, user['email'] + ':' + ip, max_requests=30, window_seconds=60)
+            ok_rl, retry = auth.check_rate_limit('databases_access', user['email'] + ':' + ip, max_requests=30, window_seconds=60)
             if not ok_rl:
-                auth.log_activity(user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'], 'RATE_LIMITED', decoded_path.lstrip('/'), 'Page rate limit exceeded', ip, ua)
+                auth.log_activity(user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'], 'RATE_LIMITED', 'databases.html', 'Page rate limit exceeded', ip, ua)
                 self.send_json({'error': 'Rate limit exceeded. Please wait {0}s.'.format(retry)}, status=429)
                 return
-            act = 'DATABASE_ACCESS' if decoded_path == '/databases.html' else 'OGBON_WORKSPACE_OPEN'
-            auth.log_activity(user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'], act, decoded_path.lstrip('/'), 'Authenticated access granted', ip, ua)
+            auth.log_activity(user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'], 'DATABASE_ACCESS', 'databases.html', 'Authenticated access granted', ip, ua)
+
+        elif decoded_path == '/ogbon.html':
+            user = self._current_user()
+            rl_key = (user['email'] + ':' + ip) if user else ip
+            ok_rl, retry = auth.check_rate_limit('ogbon_page', rl_key, max_requests=30, window_seconds=60)
+            if not ok_rl:
+                self.send_json({'error': 'Rate limit exceeded. Please wait {0}s.'.format(retry)}, status=429)
+                return
+            auth.log_activity(
+                user['id'] if user else None, user['email'] if user else '',
+                user['full_name'] if user else 'Guest', user['matric_number'] if user else '',
+                user['account_type'] if user else 'GUEST',
+                'OGBON_WORKSPACE_OPEN', 'ogbon.html',
+                'Authenticated workspace open' if user else 'Guest preview workspace open (5 free queries)',
+                ip, ua
+            )
 
         # 1. LIVE UNILAG DSPACE 7 INSTITUTIONAL REPOSITORY SEARCH API (with Crossref UNILAG fallback)
         if parsed.path == '/api/ir-search':
@@ -648,7 +660,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json({'error': str(e), 'total': 0, 'results': []}, status=502)
                 return
 
-        # 3. MULTIMEDIA STUDIO BOOKINGS API (GET — full list requires Staff Admin; single ID lookup open for receipt check)
+        # 3. MULTIMEDIA STUDIO BOOKINGS API (GET - full list requires Staff Admin; single ID lookup open for receipt check)
         elif parsed.path == '/api/studio-bookings':
             params = urllib.parse.parse_qs(parsed.query)
             q_id = params.get('id', [''])[0].strip().upper()
@@ -668,7 +680,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'bookings': bookings})
             return
 
-        # 4. BOOK RESERVATIONS API (GET — full list requires Staff Admin; single ID lookup open for receipt check)
+        # 4. BOOK RESERVATIONS API (GET - full list requires Staff Admin; single ID lookup open for receipt check)
         elif parsed.path == '/api/book-reservations':
             params = urllib.parse.parse_qs(parsed.query)
             q_id = params.get('id', [''])[0].strip().upper()
@@ -688,7 +700,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'reservations': reservations})
             return
 
-        # 4b. LEARNING COMMONS APPLICATIONS (GET — requires Staff Admin)
+        # 4b. LEARNING COMMONS APPLICATIONS (GET - requires Staff Admin)
         elif parsed.path == '/api/commons-bookings':
             if not self._require_admin():
                 return
@@ -743,7 +755,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'total': 0, 'notices': []})
             return
 
-        # 9. CONTACT MESSAGES & INQUIRIES API (GET — requires Staff Admin)
+        # 9. CONTACT MESSAGES & INQUIRIES API (GET - requires Staff Admin)
         elif parsed.path in ['/api/contact', '/api/messages']:
             if not self._require_admin():
                 return
@@ -834,7 +846,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             })
             return
 
-        # 11. FACULTY JOURNALS SUMMARY (GET, sanitized — no raw spreadsheet files exposed)
+        # 11. FACULTY JOURNALS SUMMARY (GET, sanitized - no raw spreadsheet files exposed)
         elif parsed.path == '/api/faculty-journals-summary':
             summary_path = os.path.join(DIRECTORY, 'data', 'faculty_journals_summary.json')
             if os.path.exists(summary_path):
@@ -873,7 +885,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             if user:
                 self.send_json({'authenticated': True, 'user': user})
             else:
-                self.send_json({'authenticated': False, 'user': None})
+                rem, lim = auth.get_guest_ai_remaining(ip)
+                self.send_json({'authenticated': False, 'user': None, 'guest_remaining': rem, 'guest_limit': lim})
             return
 
         elif parsed.path == '/api/ogbon/chats':
@@ -932,6 +945,10 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         # 1. CREATE MULTIMEDIA STUDIO BOOKING
         if parsed.path == '/api/studio-bookings':
+            ok_rl, retry = auth.check_rate_limit('booking_post', ip, max_requests=10, window_seconds=600)
+            if not ok_rl:
+                self.send_json({'error': 'Too many booking submissions. Please wait {0}s.'.format(retry)}, status=429)
+                return
             data = load_data()
             booking_id = f"STU-{random.randint(1000, 9999)}"
             new_booking = {
@@ -1005,6 +1022,10 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         # 3. CREATE BOOK RESERVATION FOR IN-PERSON PICKUP
         elif parsed.path == '/api/book-reservations':
+            ok_rl, retry = auth.check_rate_limit('booking_post', ip, max_requests=10, window_seconds=600)
+            if not ok_rl:
+                self.send_json({'error': 'Too many reservation submissions. Please wait {0}s.'.format(retry)}, status=429)
+                return
             data = load_data()
             res_id = f"UNILAG-PK-{random.randint(1000, 9999)}"
             new_res = {
@@ -1078,6 +1099,10 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         # 4b. CREATE LEARNING COMMONS APPLICATION
         elif parsed.path == '/api/commons-bookings':
+            ok_rl, retry = auth.check_rate_limit('booking_post', ip, max_requests=10, window_seconds=600)
+            if not ok_rl:
+                self.send_json({'error': 'Too many applications submitted. Please wait {0}s.'.format(retry)}, status=429)
+                return
             data = load_data()
             rnd = random.randint(1000, 9999)
             new_booking = {
@@ -1253,6 +1278,10 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         # 10. SUBMIT CONTACT INQUIRY / MESSAGE (POST)
         elif parsed.path in ['/api/contact', '/api/messages']:
+            ok_rl, retry = auth.check_rate_limit('contact_post', ip, max_requests=10, window_seconds=600)
+            if not ok_rl:
+                self.send_json({'error': 'Too many messages sent. Please wait {0}s.'.format(retry)}, status=429)
+                return
             data = load_messages()
             msg_id = f"MSG-{random.randint(1000, 9999)}"
             new_msg = {
@@ -1313,33 +1342,47 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         elif parsed.path == '/api/ogbon/chat':
-            ip = self._client_ip()
-            ua = self.headers.get('User-Agent', '')
             user = self._current_user()
-            if not user:
-                auth.log_activity(None, '', 'Guest', '', 'GUEST', 'UNAUTHORIZED_API', '/api/ogbon/chat', 'Blocked unauthenticated AI call', ip, ua)
-                self.send_json({'error': 'Please sign in to use Ogbon AI.', 'login_required': True, 'login_url': 'login.html?next=/ogbon.html'}, status=401)
-                return
-            ok_u, retry_u = auth.check_rate_limit('ogbon_ai_user', user['email'], max_requests=15, window_seconds=60)
-            ok_ip, retry_ip = auth.check_rate_limit('ogbon_ai_ip', ip, max_requests=30, window_seconds=60)
-            if not ok_u or not ok_ip:
-                retry = retry_u if not ok_u else retry_ip
-                auth.log_activity(user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'], 'RATE_LIMITED', '/api/ogbon/chat', 'AI rate limit exceeded', ip, ua)
-                self.send_json({'error': 'Rate limit exceeded. Please wait {0}s before sending another message.'.format(retry)}, status=429)
-                return
+            guest_remaining = None
+            guest_limit = auth.GUEST_AI_LIMIT
             query = body.get('query') or body.get('message') or ''
+            if not str(query).strip():
+                self.send_json({'error': 'Please enter a question for Ogbon AI.'}, status=400)
+                return
+            if user:
+                ok_u, retry_u = auth.check_rate_limit('ogbon_ai_user', user['email'], max_requests=15, window_seconds=60)
+                ok_ip, retry_ip = auth.check_rate_limit('ogbon_ai_ip', ip, max_requests=30, window_seconds=60)
+                if not ok_u or not ok_ip:
+                    retry = retry_u if not ok_u else retry_ip
+                    auth.log_activity(user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'], 'RATE_LIMITED', '/api/ogbon/chat', 'AI rate limit exceeded', ip, ua)
+                    self.send_json({'error': 'Rate limit exceeded. Please wait {0}s before sending another message.'.format(retry)}, status=429)
+                    return
+                auth.log_activity(user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'], 'OGBON_QUERY', 'ogbon.html', str(query)[:200], ip, ua)
+            else:
+                ok_burst, retry_b = auth.check_rate_limit('ogbon_guest_burst', ip, max_requests=3, window_seconds=60)
+                if not ok_burst:
+                    auth.log_activity(None, '', 'Guest', '', 'GUEST', 'RATE_LIMITED', '/api/ogbon/chat', 'Guest burst limit exceeded', ip, ua)
+                    self.send_json({'error': 'Please wait {0}s before sending another guest question, or sign in for faster unlimited access.'.format(retry_b)}, status=429)
+                    return
+                allowed, guest_remaining, guest_limit = auth.consume_guest_ai_quota(ip)
+                if not allowed:
+                    auth.log_activity(None, '', 'Guest', '', 'GUEST', 'OGBON_GUEST_LIMIT', '/api/ogbon/chat', 'Guest 5-question free limit reached', ip, ua)
+                    self.send_json({
+                        'error': 'You have used your 5 free Ogbon AI questions. Please sign in to continue with unlimited access.',
+                        'login_required': True,
+                        'guest_limit_reached': True,
+                        'guest_remaining': 0,
+                        'guest_limit': guest_limit,
+                        'login_url': 'login.html?next=/ogbon.html'
+                    }, status=401)
+                    return
+                auth.log_activity(None, '', 'Guest', '', 'GUEST', 'OGBON_GUEST_QUERY', 'ogbon.html', '({0}/{1} left) {2}'.format(guest_remaining, guest_limit, str(query)[:170]), ip, ua)
+
             mode = body.get('mode', 'auto')
             session_id = body.get('session_id', '')
             history = body.get('history', [])
             faculty = body.get('faculty', '')
-            save_history = bool(body.get('save_history', False))
-            if not str(query).strip():
-                self.send_json({'error': 'Please enter a question for Ogbon AI.'}, status=400)
-                return
-            auth.log_activity(
-                user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'],
-                'OGBON_QUERY', 'ogbon.html', str(query)[:200], ip, ua
-            )
+            save_history = bool(body.get('save_history', False)) if user else False
             result = ogbon_ai.run_agent(
                 query=query,
                 mode=mode,
@@ -1351,38 +1394,55 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 opac_fn=search_unilag_opac,
                 ir_fn=search_crossref_unilag
             )
+            if guest_remaining is not None and isinstance(result, dict):
+                result['guest_remaining'] = guest_remaining
+                result['guest_limit'] = guest_limit
             status_code = 400 if 'error' in result else 200
             self.send_json(result, status=status_code)
             return
 
         elif parsed.path == '/api/ogbon/stream':
-            ip = self._client_ip()
-            ua = self.headers.get('User-Agent', '')
             user = self._current_user()
-            if not user:
-                auth.log_activity(None, '', 'Guest', '', 'GUEST', 'UNAUTHORIZED_API', '/api/ogbon/stream', 'Blocked unauthenticated AI stream', ip, ua)
-                self.send_json({'error': 'Please sign in to use Ogbon AI.', 'login_required': True, 'login_url': 'login.html?next=/ogbon.html'}, status=401)
-                return
-            ok_u, retry_u = auth.check_rate_limit('ogbon_ai_user', user['email'], max_requests=15, window_seconds=60)
-            ok_ip, retry_ip = auth.check_rate_limit('ogbon_ai_ip', ip, max_requests=30, window_seconds=60)
-            if not ok_u or not ok_ip:
-                retry = retry_u if not ok_u else retry_ip
-                auth.log_activity(user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'], 'RATE_LIMITED', '/api/ogbon/stream', 'AI stream rate limit exceeded', ip, ua)
-                self.send_json({'error': 'Rate limit exceeded. Please wait {0}s before sending another message.'.format(retry)}, status=429)
-                return
+            guest_remaining = None
+            guest_limit = auth.GUEST_AI_LIMIT
             query = body.get('query') or body.get('message') or ''
+            if not str(query).strip():
+                self.send_json({'error': 'Please enter a question for Ogbon AI.'}, status=400)
+                return
+            if user:
+                ok_u, retry_u = auth.check_rate_limit('ogbon_ai_user', user['email'], max_requests=15, window_seconds=60)
+                ok_ip, retry_ip = auth.check_rate_limit('ogbon_ai_ip', ip, max_requests=30, window_seconds=60)
+                if not ok_u or not ok_ip:
+                    retry = retry_u if not ok_u else retry_ip
+                    auth.log_activity(user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'], 'RATE_LIMITED', '/api/ogbon/stream', 'AI stream rate limit exceeded', ip, ua)
+                    self.send_json({'error': 'Rate limit exceeded. Please wait {0}s before sending another message.'.format(retry)}, status=429)
+                    return
+                auth.log_activity(user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'], 'OGBON_QUERY', 'ogbon.html', str(query)[:200], ip, ua)
+            else:
+                ok_burst, retry_b = auth.check_rate_limit('ogbon_guest_burst', ip, max_requests=3, window_seconds=60)
+                if not ok_burst:
+                    auth.log_activity(None, '', 'Guest', '', 'GUEST', 'RATE_LIMITED', '/api/ogbon/stream', 'Guest stream burst limit exceeded', ip, ua)
+                    self.send_json({'error': 'Please wait {0}s before sending another guest question, or sign in for faster unlimited access.'.format(retry_b)}, status=429)
+                    return
+                allowed, guest_remaining, guest_limit = auth.consume_guest_ai_quota(ip)
+                if not allowed:
+                    auth.log_activity(None, '', 'Guest', '', 'GUEST', 'OGBON_GUEST_LIMIT', '/api/ogbon/stream', 'Guest 5-question free limit reached', ip, ua)
+                    self.send_json({
+                        'error': 'You have used your 5 free Ogbon AI questions. Please sign in to continue with unlimited access.',
+                        'login_required': True,
+                        'guest_limit_reached': True,
+                        'guest_remaining': 0,
+                        'guest_limit': guest_limit,
+                        'login_url': 'login.html?next=/ogbon.html'
+                    }, status=401)
+                    return
+                auth.log_activity(None, '', 'Guest', '', 'GUEST', 'OGBON_GUEST_QUERY', 'ogbon.html', '({0}/{1} left) {2}'.format(guest_remaining, guest_limit, str(query)[:170]), ip, ua)
+
             mode = body.get('mode', 'auto')
             session_id = body.get('session_id', '')
             history = body.get('history', [])
             faculty = body.get('faculty', '')
-            save_history = bool(body.get('save_history', False))
-            if not str(query).strip():
-                self.send_json({'error': 'Please enter a question for Ogbon AI.'}, status=400)
-                return
-            auth.log_activity(
-                user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'],
-                'OGBON_QUERY', 'ogbon.html', str(query)[:200], ip, ua
-            )
+            save_history = bool(body.get('save_history', False)) if user else False
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
             self.send_header('Cache-Control', 'no-cache')
@@ -1403,6 +1463,9 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                     opac_fn=search_unilag_opac,
                     ir_fn=search_crossref_unilag
                 ):
+                    if ev.get('type') == 'done' and guest_remaining is not None:
+                        ev['guest_remaining'] = guest_remaining
+                        ev['guest_limit'] = guest_limit
                     chunk = ('data: ' + json.dumps(ev, ensure_ascii=False) + '\n\n').encode('utf-8')
                     self.wfile.write(chunk)
                     self.wfile.flush()

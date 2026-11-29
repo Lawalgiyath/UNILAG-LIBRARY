@@ -1,0 +1,16 @@
+# University of Lagos Library Portal - robots.txt
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /api/
+Disallow: /data/
+Disallow: /scripts/
+Disallow: /downloads/
+Disallow: /login.html
+Disallow: /databases.html
+Disallow: /ogbon.html
+Disallow: /healthz
+Disallow: /fsearch
+
+# Polite crawl rate for automated indexers
+Crawl-delay: 5
