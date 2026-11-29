@@ -14,3 +14,7 @@ Thumbs.db
 .idea/
 fwdfacultybasedcompilationofscopusandajolindexedj.zip
 
+# Secrets & Ogbon runtime state
+data/ogbon_config.json
+data/ogbon_sessions/
+

@@ -1010,6 +1010,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         elif parsed.path == '/api/ogbon/chat':
             query = body.get('query') or body.get('message') or ''
             mode = body.get('mode', 'auto')
+            session_id = body.get('session_id', '')
             history = body.get('history', [])
             faculty = body.get('faculty', '')
             if not str(query).strip():
@@ -1018,6 +1019,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             result = ogbon_ai.run_agent(
                 query=query,
                 mode=mode,
+                session_id=session_id,
                 history=history,
                 faculty=faculty,
                 catalog_loader=load_journal_catalog,
@@ -1026,6 +1028,53 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             )
             status_code = 400 if 'error' in result else 200
             self.send_json(result, status=status_code)
+            return
+
+        elif parsed.path == '/api/ogbon/stream':
+            query = body.get('query') or body.get('message') or ''
+            mode = body.get('mode', 'auto')
+            session_id = body.get('session_id', '')
+            history = body.get('history', [])
+            faculty = body.get('faculty', '')
+            if not str(query).strip():
+                self.send_json({'error': 'Please enter a question for Ogbon AI.'}, status=400)
+                return
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
+            self.send_header('Cache-Control', 'no-cache')
+            self.send_header('X-Accel-Buffering', 'no')
+            self.send_header('Access-Control-Allow-Origin', '*')
+            self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+            self.send_header('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+            self.end_headers()
+            try:
+                for ev in ogbon_ai.stream_agent(
+                    query=query,
+                    mode=mode,
+                    session_id=session_id,
+                    history=history,
+                    faculty=faculty,
+                    catalog_loader=load_journal_catalog,
+                    opac_fn=search_unilag_opac,
+                    ir_fn=search_crossref_unilag
+                ):
+                    chunk = ('data: ' + json.dumps(ev, ensure_ascii=False) + '\n\n').encode('utf-8')
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception as ex:
+                try:
+                    err_ev = ('data: ' + json.dumps({'type': 'error', 'error': str(ex)}) + '\n\n').encode('utf-8')
+                    self.wfile.write(err_ev)
+                    self.wfile.flush()
+                except Exception:
+                    pass
+            return
+
+        elif parsed.path == '/api/ogbon/clear':
+            res = ogbon_ai.clear_session(body.get('session_id', ''))
+            self.send_json(res)
             return
 
         self.send_json({'error': 'Endpoint not found'}, status=404)

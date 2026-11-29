@@ -54,6 +54,17 @@
   .og-msg.bot li{margin-bottom:6px;}
   .og-msg.bot a{color:#6C0000;font-weight:500;text-decoration:underline;text-underline-offset:3px;}
   .og-msg.bot code{font-family:"IBM Plex Mono",monospace;font-size:12.5px;background:#EFECE3;padding:2px 6px;border-radius:4px;}
+  .og-msg.bot h5{margin:10px 0 4px;font-size:15px;font-weight:600;color:#4a2b20;}
+  .og-tbl-wrap{overflow-x:auto;margin:10px 0;}
+  .og-tbl{width:100%;border-collapse:collapse;font-size:13px;background:#fff;border:1px solid rgba(28,22,19,0.12);}
+  .og-tbl th,.og-tbl td{padding:7px 10px;border:1px solid rgba(28,22,19,0.1);text-align:left;vertical-align:top;}
+  .og-tbl th{background:#F5EFE0;color:#4a2b20;font-weight:600;}
+  .og-live-steps{display:flex;flex-direction:column;gap:5px;margin-bottom:10px;padding:9px 11px;border-radius:10px;background:#F7F3E9;border:1px solid rgba(197,155,39,0.35);}
+  .og-step-row{display:flex;align-items:center;gap:8px;font-family:"IBM Plex Mono",monospace;font-size:11.5px;color:#523e13;}
+  .og-step-dot{width:7px;height:7px;border-radius:50%;background:#6C0000;flex-shrink:0;animation:ogPulse 1.1s infinite ease-in-out;}
+  .og-step-dot.done{background:#1e8e4e;animation:none;}
+  @keyframes ogPulse{0%,100%{opacity:0.35;transform:scale(0.85);}50%{opacity:1;transform:scale(1.15);}}
+  .og-stream-body{white-space:pre-wrap;word-break:break-word;}
   .og-meta-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px;padding-top:10px;border-top:1px dashed rgba(28,22,19,0.14);}
   .og-tool-pill{font-family:"IBM Plex Mono",monospace;font-size:10.5px;padding:3px 8px;border-radius:999px;background:#F5EFE0;color:#62480b;border:1px solid rgba(197,155,39,0.4);}
   .og-time-pill{font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:#73665d;margin-left:auto;}
@@ -392,7 +403,7 @@
 <script defer src="app2.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-  var STORAGE_KEY = 'unilag_ogbon_workspace_v1';
+  var STORAGE_KEY = 'unilag_ogbon_workspace_v2';
   var MODE_NAMES = {
     auto: 'All-in-One Agent',
     study: 'Study & Exam Companion',
@@ -400,11 +411,12 @@ document.addEventListener('DOMContentLoaded', function () {
     faq: 'Library FAQ & Policies'
   };
   var TOOL_NAMES = {
-    faq: 'UNILAG Library Policy KB',
-    journals: 'Accredited Journals Catalog',
-    openalex: 'OpenAlex Live Scholarly Search',
-    wikipedia: 'Wikipedia Concept Reference',
-    unilag_opac_and_ir: 'UNILAG OPAC & IR'
+    get_unilag_library_policy: 'UNILAG Library Policy KB',
+    search_accredited_journals: 'Accredited Journals (6,144+)',
+    search_unilag_catalogue: 'UNILAG OPAC Catalogue',
+    search_unilag_repository: 'UNILAG Repository (IR)',
+    search_scholarly_papers: 'OpenAlex Scholarly Search',
+    search_encyclopedia: 'Wikipedia Reference'
   };
 
   var threadEl = document.getElementById('ogThread');
@@ -417,12 +429,17 @@ document.addEventListener('DOMContentLoaded', function () {
   var activeModeLabel = document.getElementById('ogActiveModeLabel');
   var statusBox = document.getElementById('ogStatusBox');
 
-  var state = { mode: 'auto', messages: [] };
+  function newSid() {
+    return 'ogb_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  }
+
+  var state = { mode: 'auto', sessionId: newSid(), messages: [] };
   try {
     var saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null');
     if (saved && Array.isArray(saved.messages)) {
       state.messages = saved.messages;
       if (saved.mode) state.mode = saved.mode;
+      if (saved.sessionId) state.sessionId = saved.sessionId;
     }
   } catch (e) {}
 
@@ -430,6 +447,7 @@ document.addEventListener('DOMContentLoaded', function () {
     try {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
         mode: state.mode,
+        sessionId: state.sessionId,
         messages: state.messages.slice(-20)
       }));
     } catch (e) {}
@@ -455,23 +473,23 @@ document.addEventListener('DOMContentLoaded', function () {
       threadEl.innerHTML = [
         '<div class="og-welcome">',
         '  <h3>Welcome to &#7884;gb&#7885;&#769;n &mdash; UNILAG Library Intelligence</h3>',
-        '  <p>Select a mode on the left or start directly below. &#7884;gb&#7885;&#769;n plans tool calls across UNILAG Library policies, UNILAG OPAC &amp; Institutional Repository, over 8,000 accredited journals, and live internet research from OpenAlex &amp; Wikipedia.</p>',
+        '  <p>Ask naturally in plain English or Pidgin, ask follow-up questions across turns, or pick a mode on the left. &#7884;gb&#7885;&#769;n plans live searches across UNILAG Library policies, UNILAG OPAC, the UNILAG Institutional Repository, 6,144+ accredited Scopus &amp; AJOL journals, and OpenAlex scholarly literature.</p>',
         '  <div class="og-prompts-grid">',
-        '    <button type="button" class="og-prompt-chip" data-m="faq" data-q="What are UNILAG Main Library opening hours, borrowing limits, overdue fines, and Multimedia Studio booking rules?">',
-        '      <small>Library Policy &amp; Spaces</small>',
-        '      <span>Hours, borrowing limits, fines &amp; Multimedia Studio rules</span>',
+        '    <button type="button" class="og-prompt-chip" data-m="auto" data-q="I want to borrow a book from UNILAG Main Library, how do I go about it?">',
+        '      <small>Library Policy &amp; Loans</small>',
+        '      <span>How to borrow a book, loan limits &amp; overdue fines</span>',
         '    </button>',
-        '    <button type="button" class="og-prompt-chip" data-m="study" data-q="Explain machine learning gradient descent clearly, pull recent OpenAlex papers, and give 3 exam self-test questions.">',
-        '      <small>Study Companion</small>',
-        '      <span>Study guide: Gradient descent + OpenAlex papers &amp; quiz</span>',
+        '    <button type="button" class="og-prompt-chip" data-m="study" data-q="Search UNILAG theses and recent OpenAlex papers on renewable energy microgrids in Nigeria, then quiz me with 3 exam questions.">',
+        '      <small>Study &amp; Research Companion</small>',
+        '      <span>UNILAG theses + OpenAlex papers on solar microgrids</span>',
         '    </button>',
-        '    <button type="button" class="og-prompt-chip" data-m="publish" data-q="Where should I publish research on renewable energy microgrids in Scopus or AJOL accredited journals?">',
+        '    <button type="button" class="og-prompt-chip" data-m="publish" data-q="Recommend top Q1 Scopus or AJOL accredited journals to publish research in financial econometrics or engineering.">',
         '      <small>Where to Publish</small>',
-        '      <span>Top accredited Scopus/AJOL journals for renewable energy</span>',
+        '      <span>Rank accredited Scopus &amp; AJOL journals with CiteScore</span>',
         '    </button>',
-        '    <button type="button" class="og-prompt-chip" data-m="auto" data-q="Find peer-reviewed studies and UNILAG Library holdings on Nigerian constitutional law or fintech regulation.">',
-        '      <small>Live Research Synthesis</small>',
-        '      <span>Search OpenAlex + UNILAG OPAC on Nigerian fintech law</span>',
+        '    <button type="button" class="og-prompt-chip" data-m="auto" data-q="How do I book the 3rd-floor Multimedia Studio and access Scopus or iGLibrary off-campus?">',
+        '      <small>Spaces &amp; Remote Access</small>',
+        '      <span>Multimedia Studio booking &amp; off-campus databases</span>',
         '    </button>',
         '  </div>',
         '</div>'
@@ -525,42 +543,111 @@ document.addEventListener('DOMContentLoaded', function () {
     saveState();
     renderThread();
 
-    var pending = document.createElement('div');
-    pending.className = 'og-msg bot';
-    pending.innerHTML = '<p><em>&#7884;gb&#7885;&#769;n is querying UNILAG Knowledge Base, Accredited Journals, OPAC, OpenAlex &amp; Wikipedia...</em></p>';
-    threadEl.appendChild(pending);
+    var liveBubble = document.createElement('div');
+    liveBubble.className = 'og-msg bot';
+    var stepsBox = document.createElement('div');
+    stepsBox.className = 'og-live-steps';
+    stepsBox.innerHTML = '<div class="og-step-row"><span class="og-step-dot"></span><span>Connecting to &#7884;gb&#7885;&#769;n agent...</span></div>';
+    var streamBody = document.createElement('div');
+    streamBody.className = 'og-stream-body';
+    liveBubble.appendChild(stepsBox);
+    liveBubble.appendChild(streamBody);
+    threadEl.appendChild(liveBubble);
     threadEl.scrollTop = threadEl.scrollHeight;
 
     sendBtn.disabled = true;
     inputEl.value = '';
 
-    var histPayload = state.messages.slice(-7, -1).map(function (m) {
+    var histPayload = state.messages.slice(-9, -1).map(function (m) {
       return { role: m.role, content: m.content };
     });
 
+    var stepRows = [];
+    function pushStep(label) {
+      stepRows.forEach(function (r) {
+        var d = r.querySelector('.og-step-dot');
+        if (d) d.classList.add('done');
+      });
+      var row = document.createElement('div');
+      row.className = 'og-step-row';
+      row.innerHTML = '<span class="og-step-dot"></span><span>' + escapeHtml(label) + '</span>';
+      if (stepRows.length === 0) stepsBox.innerHTML = '';
+      stepsBox.appendChild(row);
+      stepRows.push(row);
+      threadEl.scrollTop = threadEl.scrollHeight;
+    }
+
+    var streamedText = '';
+    var finalData = null;
+
     try {
-      var resp = await fetch('/api/ogbon/chat', {
+      var resp = await fetch('/api/ogbon/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           query: q,
           mode: state.mode,
+          session_id: state.sessionId,
           faculty: facultyEl.value,
           history: histPayload
         })
       });
-      var data = await resp.json();
-      if (!resp.ok || data.error) {
-        throw new Error(data.error || 'Request failed');
+
+      if (!resp.ok || !resp.body) {
+        throw new Error('HTTP ' + resp.status);
+      }
+
+      var reader = resp.body.getReader();
+      var decoder = new TextDecoder('utf-8');
+      var buf = '';
+
+      while (true) {
+        var chunk = await reader.read();
+        if (chunk.done) break;
+        buf += decoder.decode(chunk.value, { stream: true });
+        var parts = buf.split('\n\n');
+        buf = parts.pop();
+        for (var i = 0; i < parts.length; i++) {
+          var line = parts[i].trim();
+          if (!line.startsWith('data:')) continue;
+          var jsonStr = line.slice(5).trim();
+          if (!jsonStr) continue;
+          var ev = null;
+          try { ev = JSON.parse(jsonStr); } catch (e) { continue; }
+          if (ev.type === 'step') {
+            pushStep(ev.label || 'Thinking...');
+          } else if (ev.type === 'token') {
+            if (!streamedText) {
+              stepRows.forEach(function (r) {
+                var d = r.querySelector('.og-step-dot');
+                if (d) d.classList.add('done');
+              });
+            }
+            streamedText += ev.text || '';
+            streamBody.textContent = streamedText;
+            threadEl.scrollTop = threadEl.scrollHeight;
+          } else if (ev.type === 'done') {
+            finalData = ev;
+          } else if (ev.type === 'error') {
+            throw new Error(ev.error || 'Agent error');
+          }
+        }
+      }
+
+      if (!finalData) {
+        throw new Error('Incomplete stream response');
+      }
+      if (finalData.session_id) {
+        state.sessionId = finalData.session_id;
       }
       state.messages.push({
         role: 'assistant',
-        content: data.reply_markdown || '',
-        html: data.reply_html || '',
-        tools: data.tools_used || [],
-        sources: data.sources || [],
-        suggestions: data.suggestions || [],
-        elapsed_ms: data.elapsed_ms || 0
+        content: finalData.reply_markdown || streamedText,
+        html: finalData.reply_html || '',
+        tools: finalData.tools_used || [],
+        sources: finalData.sources || [],
+        suggestions: finalData.suggestions || [],
+        elapsed_ms: finalData.elapsed_ms || 0
       });
       saveState();
     } catch (err) {
@@ -615,19 +702,26 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 
   clearBtn.addEventListener('click', function () {
+    var oldSid = state.sessionId;
     state.messages = [];
+    state.sessionId = newSid();
     saveState();
     renderThread();
+    fetch('/api/ogbon/clear', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: oldSid })
+    }).catch(function () {});
   });
 
   fetch('/api/ogbon/status')
     .then(function (r) { return r.json(); })
     .then(function (s) {
       statusBox.innerHTML =
-        '<span class="og-status-dot"></span><strong>Online</strong><br>' +
-        'KB Modules: ' + escapeHtml(s.knowledge_base_entries) + '<br>' +
-        'Accredited Journals: ' + escapeHtml(s.accredited_journals_indexed) + '<br>' +
-        'Engine: ' + escapeHtml(s.llm_synthesis || 'Agentic Synthesizer');
+        '<span class="og-status-dot"></span><strong>Online (v' + escapeHtml(s.version || '2.0') + ')</strong><br>' +
+        'Engine: ' + escapeHtml(s.llm_synthesis || 'Groq Agent') + '<br>' +
+        'KB Modules: ' + escapeHtml(s.knowledge_base_entries) + ' &bull; Journals: ' + escapeHtml(s.accredited_journals_indexed) + '<br>' +
+        'Tools: ' + escapeHtml((s.tools || []).length) + ' live &bull; Memory: Active';
     })
     .catch(function () {
       statusBox.innerHTML = '<span class="og-status-dot" style="background:#b91c1c"></span>Status unavailable';

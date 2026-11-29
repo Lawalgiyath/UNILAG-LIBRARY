@@ -1,4 +1,4 @@
-/* Ogbon Floating Agentic AI Widget — University of Lagos Library */
+/* Ogbon v2 Floating Agentic AI Widget — University of Lagos Library (Groq + SSE Streaming) */
 (function () {
   'use strict';
 
@@ -8,14 +8,19 @@
   }
   if (document.getElementById('ogbon-widget-root')) return;
 
-  var STORAGE_KEY = 'unilag_ogbon_widget_v1';
+  var STORAGE_KEY = 'unilag_ogbon_widget_v2';
   var TOOL_LABELS = {
-    faq: 'Library Policy KB',
-    journals: 'Accredited Journals',
-    openalex: 'OpenAlex Research',
-    wikipedia: 'Wikipedia Reference',
-    unilag_opac_and_ir: 'UNILAG OPAC & IR'
+    get_unilag_library_policy: 'UNILAG Policy KB',
+    search_accredited_journals: 'Accredited Journals',
+    search_unilag_catalogue: 'UNILAG OPAC',
+    search_unilag_repository: 'UNILAG Repository',
+    search_scholarly_papers: 'OpenAlex Papers',
+    search_encyclopedia: 'Wikipedia'
   };
+
+  function newSid() {
+    return 'ogw_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  }
 
   var style = document.createElement('style');
   style.textContent = [
@@ -24,14 +29,14 @@
     '#ogbon-fab:hover{background:#520000;transform:translateY(-2px);box-shadow:0 14px 34px rgba(24,10,10,0.34);}',
     '#ogbon-fab svg{width:17px;height:17px;color:#C59B27;flex-shrink:0;}',
     '#ogbon-fab .og-badge{font-family:"IBM Plex Mono",monospace;font-size:10px;padding:2px 6px;border-radius:999px;background:rgba(197,155,39,0.2);color:#F7E5AE;border:1px solid rgba(197,155,39,0.4);}',
-    '#ogbon-panel{position:fixed;right:18px;bottom:128px;width:min(410px,calc(100vw - 28px));height:min(590px,calc(100vh - 150px));background:#FCFBF8;border:1px solid rgba(28,22,19,0.14);border-radius:16px;box-shadow:0 24px 60px rgba(20,12,10,0.24);display:none;flex-direction:column;overflow:hidden;z-index:9991;}',
+    '#ogbon-panel{position:fixed;right:18px;bottom:128px;width:min(420px,calc(100vw - 28px));height:min(600px,calc(100vh - 150px));background:#FCFBF8;border:1px solid rgba(28,22,19,0.14);border-radius:16px;box-shadow:0 24px 60px rgba(20,12,10,0.24);display:none;flex-direction:column;overflow:hidden;z-index:9991;}',
     '#ogbon-panel.open{display:flex;}',
-    '.ogw-head{background:#6C0000;color:#fff;padding:13px 15px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:2px solid #C59B27;}',
+    '.ogw-head{background:#6C0000;color:#fff;padding:13px 15px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:2px solid #C59B27;}',
     '.ogw-title{display:flex;flex-direction:column;gap:2px;}',
     '.ogw-title strong{font-family:"Instrument Serif",Georgia,serif;font-size:20px;font-weight:400;line-height:1.1;letter-spacing:0.01em;}',
-    '.ogw-title span{font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:rgba(255,255,255,0.78);text-transform:uppercase;letter-spacing:0.06em;}',
-    '.ogw-head-actions{display:flex;align-items:center;gap:6px;}',
-    '.ogw-link{color:#F7E5AE;font-size:11px;font-weight:600;text-decoration:none;padding:5px 8px;border-radius:6px;border:1px solid rgba(247,229,174,0.35);}',
+    '.ogw-title span{font-family:"IBM Plex Mono",monospace;font-size:10px;color:rgba(255,255,255,0.78);text-transform:uppercase;letter-spacing:0.06em;}',
+    '.ogw-head-actions{display:flex;align-items:center;gap:5px;}',
+    '.ogw-link{color:#F7E5AE;font-size:11px;font-weight:600;text-decoration:none;padding:5px 8px;border-radius:6px;border:1px solid rgba(247,229,174,0.35);background:transparent;cursor:pointer;}',
     '.ogw-link:hover{background:rgba(255,255,255,0.12);}',
     '.ogw-close{background:transparent;border:none;color:#fff;font-size:20px;line-height:1;cursor:pointer;padding:2px 6px;border-radius:6px;}',
     '.ogw-close:hover{background:rgba(255,255,255,0.15);}',
@@ -39,16 +44,25 @@
     '.ogw-mode{border:1px solid rgba(28,22,19,0.15);background:#fff;color:#2c2520;font-size:11.5px;font-weight:500;padding:4px 10px;border-radius:999px;cursor:pointer;white-space:nowrap;}',
     '.ogw-mode.active{background:#6C0000;color:#fff;border-color:#6C0000;}',
     '.ogw-body{flex:1;overflow-y:auto;padding:13px;display:flex;flex-direction:column;gap:11px;background:#FCFBF8;}',
-    '.ogw-msg{max-width:92%;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.52;color:#1e1916;}',
+    '.ogw-msg{max-width:94%;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.52;color:#1e1916;}',
     '.ogw-msg.user{align-self:flex-end;background:#6C0000;color:#fff;border-bottom-right-radius:4px;}',
     '.ogw-msg.bot{align-self:flex-start;background:#fff;border:1px solid rgba(28,22,19,0.1);border-bottom-left-radius:4px;}',
-    '.ogw-msg.bot h3,.ogw-msg.bot h4{margin:8px 0 4px;font-size:13.5px;font-weight:600;color:#6C0000;}',
+    '.ogw-msg.bot h3,.ogw-msg.bot h4,.ogw-msg.bot h5{margin:8px 0 4px;font-size:13.5px;font-weight:600;color:#6C0000;}',
     '.ogw-msg.bot h3:first-child,.ogw-msg.bot h4:first-child{margin-top:0;}',
     '.ogw-msg.bot p{margin:0 0 7px;}',
     '.ogw-msg.bot ul,.ogw-msg.bot ol{margin:4px 0 8px 18px;padding:0;}',
     '.ogw-msg.bot li{margin-bottom:4px;}',
     '.ogw-msg.bot a{color:#6C0000;text-decoration:underline;font-weight:500;word-break:break-word;}',
     '.ogw-msg.bot code{font-family:"IBM Plex Mono",monospace;font-size:11.5px;background:#F3EFE6;padding:1px 4px;border-radius:4px;}',
+    '.ogw-msg.bot .og-tbl-wrap{overflow-x:auto;margin:6px 0;}',
+    '.ogw-msg.bot .og-tbl{width:100%;border-collapse:collapse;font-size:11.5px;}',
+    '.ogw-msg.bot .og-tbl th,.ogw-msg.bot .og-tbl td{padding:4px 6px;border:1px solid rgba(28,22,19,0.12);text-align:left;}',
+    '.ogw-msg.bot .og-tbl th{background:#F5EFE2;}',
+    '.ogw-steps{display:flex;flex-direction:column;gap:4px;margin-bottom:7px;padding:7px 9px;border-radius:8px;background:#F7F3E9;border:1px solid rgba(197,155,39,0.35);}',
+    '.ogw-step{display:flex;align-items:center;gap:7px;font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:#523e13;}',
+    '.ogw-dot{width:6px;height:6px;border-radius:50%;background:#6C0000;flex-shrink:0;}',
+    '.ogw-dot.done{background:#1e8e4e;}',
+    '.ogw-stream{white-space:pre-wrap;word-break:break-word;}',
     '.ogw-tools{display:flex;flex-wrap:wrap;gap:4px;margin-top:7px;padding-top:6px;border-top:1px dashed rgba(28,22,19,0.12);}',
     '.ogw-tool{font-family:"IBM Plex Mono",monospace;font-size:10px;background:#F5EFE2;color:#5c4514;padding:2px 6px;border-radius:4px;border:1px solid rgba(197,155,39,0.35);}',
     '.ogw-starters{display:flex;flex-direction:column;gap:6px;margin-top:4px;}',
@@ -73,6 +87,7 @@
     '      <span>UNILAG Study, Search &amp; Library Agent</span>',
     '    </div>',
     '    <div class="ogw-head-actions">',
+    '      <button type="button" class="ogw-link" id="ogwClear">New</button>',
     '      <a class="ogw-link" href="ogbon.html">Full View</a>',
     '      <button type="button" class="ogw-close" id="ogwClose" aria-label="Close assistant">&times;</button>',
     '    </div>',
@@ -85,7 +100,7 @@
     '  </div>',
     '  <div class="ogw-body" id="ogwBody"></div>',
     '  <form class="ogw-foot" id="ogwForm">',
-    '    <textarea class="ogw-input" id="ogwInput" rows="1" placeholder="Ask Ogbon anything about research, study, journals, or library rules..."></textarea>',
+    '    <textarea class="ogw-input" id="ogwInput" rows="1" placeholder="Ask Ogbon anything about study, research, journals, or library rules..."></textarea>',
     '    <button type="submit" class="ogw-send" id="ogwSend">Ask</button>',
     '  </form>',
     '</div>',
@@ -100,18 +115,20 @@
   var panel = document.getElementById('ogbon-panel');
   var fab = document.getElementById('ogbon-fab');
   var closeBtn = document.getElementById('ogwClose');
+  var clearBtn = document.getElementById('ogwClear');
   var bodyEl = document.getElementById('ogwBody');
   var formEl = document.getElementById('ogwForm');
   var inputEl = document.getElementById('ogwInput');
   var sendBtn = document.getElementById('ogwSend');
   var modesEl = document.getElementById('ogwModes');
 
-  var state = { mode: 'auto', messages: [] };
+  var state = { mode: 'auto', sessionId: newSid(), messages: [] };
   try {
     var saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null');
     if (saved && Array.isArray(saved.messages)) {
-      state.messages = saved.messages.slice(-12);
+      state.messages = saved.messages.slice(-14);
       if (saved.mode) state.mode = saved.mode;
+      if (saved.sessionId) state.sessionId = saved.sessionId;
     }
   } catch (e) {}
 
@@ -119,7 +136,8 @@
     try {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
         mode: state.mode,
-        messages: state.messages.slice(-12)
+        sessionId: state.sessionId,
+        messages: state.messages.slice(-14)
       }));
     } catch (e) {}
   }
@@ -137,12 +155,12 @@
       bodyEl.innerHTML = [
         '<div class="ogw-msg bot">',
         '  <p>Welcome. I am <strong>&#7884;gb&#7885;&#769;n</strong>, the University of Lagos Library AI assistant.</p>',
-        '  <p>I can answer UNILAG Library policies, search OPAC &amp; OpenAlex academic literature, explain study concepts, and recommend accredited Scopus/AJOL journals.</p>',
+        '  <p>Ask me naturally about borrowing books, study topics, UNILAG theses &amp; OpenAlex papers, or accredited Scopus/AJOL journals.</p>',
         '</div>',
         '<div class="ogw-starters">',
-        '  <button type="button" class="ogw-starter" data-q="What are UNILAG Library borrowing limits, overdue fines, and Multimedia Studio rules?">Library borrowing limits, fines &amp; Multimedia Studio rules</button>',
-        '  <button type="button" class="ogw-starter" data-q="Explain solar microgrids and find recent OpenAlex papers plus study questions." data-m="study">Study guide: Solar microgrids + OpenAlex papers &amp; quiz</button>',
-        '  <button type="button" class="ogw-starter" data-q="Where can I publish research in financial econometrics or Nigerian public health?" data-m="publish">Recommend Scopus/AJOL accredited journals for my paper</button>',
+        '  <button type="button" class="ogw-starter" data-q="I want to borrow a book from UNILAG Library, how do I go about it?">How to borrow a book, loan limits &amp; fines</button>',
+        '  <button type="button" class="ogw-starter" data-q="Find UNILAG theses and OpenAlex papers on renewable energy microgrids in Nigeria." data-m="study">UNILAG theses + OpenAlex papers on solar microgrids</button>',
+        '  <button type="button" class="ogw-starter" data-q="Recommend Q1 Scopus or AJOL accredited journals for engineering research." data-m="publish">Recommend Scopus/AJOL accredited journals</button>',
         '</div>'
       ].join('\n');
       return;
@@ -189,44 +207,104 @@
     saveState();
     renderMessages();
 
-    var loadingNode = document.createElement('div');
-    loadingNode.className = 'ogw-msg bot';
-    loadingNode.innerHTML = '<p><em>Searching UNILAG Knowledge Base, OPAC, OpenAlex &amp; Journals...</em></p>';
-    bodyEl.appendChild(loadingNode);
+    var liveNode = document.createElement('div');
+    liveNode.className = 'ogw-msg bot';
+    var stepsNode = document.createElement('div');
+    stepsNode.className = 'ogw-steps';
+    stepsNode.innerHTML = '<div class="ogw-step"><span class="ogw-dot"></span><span>Connecting to &#7884;gb&#7885;&#769;n...</span></div>';
+    var streamNode = document.createElement('div');
+    streamNode.className = 'ogw-stream';
+    liveNode.appendChild(stepsNode);
+    liveNode.appendChild(streamNode);
+    bodyEl.appendChild(liveNode);
     bodyEl.scrollTop = bodyEl.scrollHeight;
 
     sendBtn.disabled = true;
     inputEl.value = '';
 
-    var histPayload = state.messages.slice(-7, -1).map(function (m) {
+    var histPayload = state.messages.slice(-9, -1).map(function (m) {
       return { role: m.role, content: m.content };
     });
 
+    var stepRows = [];
+    function addStep(lbl) {
+      stepRows.forEach(function (r) {
+        var d = r.querySelector('.ogw-dot');
+        if (d) d.classList.add('done');
+      });
+      var row = document.createElement('div');
+      row.className = 'ogw-step';
+      row.innerHTML = '<span class="ogw-dot"></span><span>' + escapeHtml(lbl) + '</span>';
+      if (stepRows.length === 0) stepsNode.innerHTML = '';
+      stepsNode.appendChild(row);
+      stepRows.push(row);
+      bodyEl.scrollTop = bodyEl.scrollHeight;
+    }
+
+    var streamedText = '';
+    var finalData = null;
+
     try {
-      var res = await fetch('/api/ogbon/chat', {
+      var res = await fetch('/api/ogbon/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           query: q,
           mode: state.mode,
+          session_id: state.sessionId,
           history: histPayload
         })
       });
-      var data = await res.json();
-      if (!res.ok || data.error) {
-        throw new Error(data.error || 'Request failed');
+      if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
+
+      var reader = res.body.getReader();
+      var decoder = new TextDecoder('utf-8');
+      var buf = '';
+
+      while (true) {
+        var chunk = await reader.read();
+        if (chunk.done) break;
+        buf += decoder.decode(chunk.value, { stream: true });
+        var parts = buf.split('\n\n');
+        buf = parts.pop();
+        for (var i = 0; i < parts.length; i++) {
+          var line = parts[i].trim();
+          if (!line.startsWith('data:')) continue;
+          var ev = null;
+          try { ev = JSON.parse(line.slice(5).trim()); } catch (e) { continue; }
+          if (ev.type === 'step') {
+            addStep(ev.label || 'Thinking...');
+          } else if (ev.type === 'token') {
+            if (!streamedText) {
+              stepRows.forEach(function (r) {
+                var d = r.querySelector('.ogw-dot');
+                if (d) d.classList.add('done');
+              });
+            }
+            streamedText += ev.text || '';
+            streamNode.textContent = streamedText;
+            bodyEl.scrollTop = bodyEl.scrollHeight;
+          } else if (ev.type === 'done') {
+            finalData = ev;
+          } else if (ev.type === 'error') {
+            throw new Error(ev.error || 'Agent error');
+          }
+        }
       }
+
+      if (!finalData) throw new Error('Stream ended unexpectedly');
+      if (finalData.session_id) state.sessionId = finalData.session_id;
       state.messages.push({
         role: 'assistant',
-        content: data.reply_markdown || '',
-        html: data.reply_html || '',
-        tools: data.tools_used || []
+        content: finalData.reply_markdown || streamedText,
+        html: finalData.reply_html || '',
+        tools: finalData.tools_used || []
       });
       saveState();
     } catch (err) {
       state.messages.push({
         role: 'assistant',
-        content: 'Unable to reach Ogbon backend right now: ' + err.message,
+        content: 'Unable to reach Ogbon right now: ' + err.message,
         html: '<p>Unable to reach &#7884;gb&#7885;&#769;n right now (' + escapeHtml(err.message) + '). Please try again or visit <a href="ogbon.html">the full &#7884;gb&#7885;&#769;n workspace</a>.</p>',
         tools: []
       });
@@ -240,6 +318,18 @@
     setOpen(!panel.classList.contains('open'));
   });
   closeBtn.addEventListener('click', function () { setOpen(false); });
+  clearBtn.addEventListener('click', function () {
+    var oldSid = state.sessionId;
+    state.messages = [];
+    state.sessionId = newSid();
+    saveState();
+    renderMessages();
+    fetch('/api/ogbon/clear', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: oldSid })
+    }).catch(function () {});
+  });
 
   modesEl.addEventListener('click', function (e) {
     var btn = e.target.closest('.ogw-mode');
