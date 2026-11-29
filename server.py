@@ -282,6 +282,11 @@ def search_unilag_opac(query, index="Anywhere", size=25):
         print("UNILAG OPAC Live Fetch Error:", e)
         return None
 
+_STATIC_CACHE = {}
+_STATIC_CACHE_LOCK = threading.Lock()
+MAX_POST_BYTES = 524288  # 512 KB cap to prevent OOM DoS
+
+
 class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
     def _client_ip(self):
         xff = self.headers.get('X-Forwarded-For')
@@ -289,48 +294,98 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             return xff.split(',')[0].strip()[:64]
         return (self.client_address[0] if self.client_address else 'unknown')[:64]
 
+    def _is_https(self):
+        return (self.headers.get('X-Forwarded-Proto') or '').lower() == 'https'
+
+    def _cookie_flags(self, max_age):
+        sec = '; Secure' if self._is_https() else ''
+        return 'HttpOnly; SameSite=Lax; Path=/; Max-Age={0}{1}'.format(int(max_age), sec)
+
     def _current_user(self):
         return auth.get_user_from_cookie_header(self.headers.get('Cookie', ''))
+
+    def _is_admin(self):
+        return auth.is_admin_cookie(self.headers.get('Cookie', ''))
+
+    def _require_admin(self):
+        if not self._is_admin():
+            self.send_json({'error': 'Staff administrator authentication required.'}, status=401)
+            return False
+        return True
 
     def end_headers(self):
         p = urllib.parse.urlparse(self.path).path.lower()
         if p.endswith(('.webp', '.png', '.jpg', '.jpeg', '.svg', '.ico', '.gif', '.woff', '.woff2')):
-            self.send_header('Cache-Control', 'public, max-age=86400')
+            self.send_header('Cache-Control', 'public, max-age=604800')
         elif p.endswith(('.css', '.js')):
-            self.send_header('Cache-Control', 'public, max-age=300')
-        else:
-            self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0')
+            self.send_header('Cache-Control', 'public, max-age=3600')
+        elif p in ('/databases.html', '/ogbon.html') or p.startswith('/api/'):
+            self.send_header('Cache-Control', 'private, no-cache, no-store, must-revalidate, max-age=0')
             self.send_header('Pragma', 'no-cache')
             self.send_header('Expires', '0')
+        else:
+            self.send_header('Cache-Control', 'public, max-age=120, must-revalidate')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('X-Frame-Options', 'SAMEORIGIN')
         self.send_header('Referrer-Policy', 'strict-origin-when-cross-origin')
         self.send_header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
         self.send_header('X-XSS-Protection', '1; mode=block')
+        if self._is_https():
+            self.send_header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
         super().end_headers()
 
-    def _serve_static_gzip_if_supported(self, decoded_path):
-        """Serve text static assets (HTML/CSS/JS/JSON/SVG) with gzip compression when client accepts gzip."""
-        if 'gzip' not in (self.headers.get('Accept-Encoding') or '').lower():
-            return False
-        if not decoded_path.endswith(('.html', '.css', '.js', '.json', '.svg')) and decoded_path != '/':
-            return False
+    def _serve_static_cached(self, decoded_path):
+        """Serve hot static assets from RAM with pre-computed gzip + ETag 304 Not Modified (ultra-fast on slow networks)."""
         rel = 'index.html' if decoded_path == '/' else decoded_path.lstrip('/')
-        full_path = os.path.normpath(os.path.join(DIRECTORY, rel))
-        if not full_path.startswith(os.path.normpath(DIRECTORY)) or not os.path.isfile(full_path):
+        root_real = os.path.realpath(DIRECTORY)
+        full_path = os.path.realpath(os.path.join(root_real, rel))
+        if not full_path.startswith(root_real + os.sep) and full_path != root_real:
+            return False
+        if not os.path.isfile(full_path):
+            return False
+        is_text = decoded_path == '/' or decoded_path.endswith(('.html', '.css', '.js', '.json', '.svg'))
+        is_img = decoded_path.endswith(('.webp', '.jpg', '.jpeg', '.png', '.ico', '.gif'))
+        if not (is_text or is_img):
             return False
         try:
-            with open(full_path, 'rb') as f:
-                raw = f.read()
-            gz = gzip.compress(raw, compresslevel=5)
-            ctype = self.guess_type(full_path)
+            st = os.stat(full_path)
+            if st.st_size > 450000:
+                return False
+            mtime = st.st_mtime
+            etag = '"u-{0:x}-{1:x}"'.format(int(mtime), st.st_size)
+            inm = (self.headers.get('If-None-Match') or '').strip()
+            if inm and inm == etag and decoded_path not in ('/databases.html', '/ogbon.html'):
+                self.send_response(304)
+                self.send_header('ETag', etag)
+                self.end_headers()
+                return True
+
+            with _STATIC_CACHE_LOCK:
+                entry = _STATIC_CACHE.get(full_path)
+            if not entry or entry['mtime'] != mtime:
+                with open(full_path, 'rb') as f:
+                    raw = f.read()
+                gz = gzip.compress(raw, compresslevel=6) if is_text else None
+                ctype = self.guess_type(full_path)
+                entry = {'mtime': mtime, 'etag': etag, 'ctype': ctype, 'raw': raw, 'gz': gz}
+                with _STATIC_CACHE_LOCK:
+                    if len(_STATIC_CACHE) > 90:
+                        _STATIC_CACHE.clear()
+                    _STATIC_CACHE[full_path] = entry
+
+            accept_gz = 'gzip' in (self.headers.get('Accept-Encoding') or '').lower()
+            use_gz = bool(accept_gz and entry['gz'] is not None)
+            payload = entry['gz'] if use_gz else entry['raw']
+
             self.send_response(200)
-            self.send_header('Content-Type', ctype)
-            self.send_header('Content-Encoding', 'gzip')
-            self.send_header('Vary', 'Accept-Encoding')
-            self.send_header('Content-Length', str(len(gz)))
+            self.send_header('Content-Type', entry['ctype'])
+            self.send_header('ETag', entry['etag'])
+            if use_gz:
+                self.send_header('Content-Encoding', 'gzip')
+                self.send_header('Vary', 'Accept-Encoding')
+            self.send_header('Content-Length', str(len(payload)))
             self.end_headers()
-            self.wfile.write(gz)
+            self.wfile.write(payload)
             return True
         except Exception:
             return False
@@ -345,16 +400,28 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         decoded_path = urllib.parse.unquote(parsed.path).lower()
+        ip = self._client_ip()
+        ua = self.headers.get('User-Agent', '')
 
-        # Restrict direct downloads of raw faculty journal spreadsheets, secrets, databases, and repo metadata
+        # Active Security Sentinel gate (O(1) RAM ban check + path/SQLi/XSS/secret probe detection)
+        blocked, b_status, b_msg = auth.inspect_request_threat(decoded_path, parsed.query, '', ip, ua)
+        if blocked:
+            self.send_json({'error': b_msg}, status=b_status)
+            return
+
+        # Restrict direct downloads of raw spreadsheets, secrets, databases, backend code, and repo metadata
         if (
             decoded_path.startswith('/downloads/faculty_journals')
             or (decoded_path.startswith('/downloads/') and decoded_path.endswith(('.xls', '.xlsx')))
+            or decoded_path.startswith('/data/')
+            or decoded_path.startswith('/scripts/')
             or 'ogbon_config' in decoded_path
+            or 'secrets.json' in decoded_path
             or 'unilag_auth.db' in decoded_path
             or '/ogbon_sessions' in decoded_path
-            or decoded_path.endswith(('.db', '.db-wal', '.db-shm', '.env', '.py', '.pyc'))
+            or decoded_path.endswith(('.db', '.db-wal', '.db-shm', '.env', '.py', '.pyc', '.log', '.sql'))
             or '/.git' in decoded_path
+            or '/.' in decoded_path
         ):
             self.send_json({'error': 'Access to this resource is restricted.'}, status=403)
             return
@@ -560,48 +627,50 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json({'error': str(e), 'total': 0, 'results': []}, status=502)
                 return
 
-        # 3. MULTIMEDIA STUDIO BOOKINGS API (GET)
+        # 3. MULTIMEDIA STUDIO BOOKINGS API (GET — full list requires Staff Admin; single ID lookup open for receipt check)
         elif parsed.path == '/api/studio-bookings':
             params = urllib.parse.parse_qs(parsed.query)
             q_id = params.get('id', [''])[0].strip().upper()
             email = params.get('email', [''])[0].strip().lower()
             data = load_data()
             bookings = data.get('studio_bookings', [])
-            
             if q_id:
                 filtered = [b for b in bookings if b.get('id', '').upper() == q_id]
                 self.send_json({'bookings': filtered})
                 return
-            elif email:
+            if not self._require_admin():
+                return
+            if email:
                 filtered = [b for b in bookings if b.get('email', '').lower() == email]
                 self.send_json({'bookings': filtered})
                 return
-            
             self.send_json({'bookings': bookings})
             return
 
-        # 4. BOOK RESERVATIONS API (GET)
+        # 4. BOOK RESERVATIONS API (GET — full list requires Staff Admin; single ID lookup open for receipt check)
         elif parsed.path == '/api/book-reservations':
             params = urllib.parse.parse_qs(parsed.query)
             q_id = params.get('id', [''])[0].strip().upper()
             matric = params.get('matric', [''])[0].strip().upper()
             data = load_data()
             reservations = data.get('book_reservations', [])
-            
             if q_id:
                 filtered = [r for r in reservations if r.get('id', '').upper() == q_id]
                 self.send_json({'reservations': filtered})
                 return
-            elif matric:
+            if not self._require_admin():
+                return
+            if matric:
                 filtered = [r for r in reservations if r.get('matric', '').upper() == matric]
                 self.send_json({'reservations': filtered})
                 return
-                
             self.send_json({'reservations': reservations})
             return
 
-        # 4b. LEARNING COMMONS APPLICATIONS (GET)
+        # 4b. LEARNING COMMONS APPLICATIONS (GET — requires Staff Admin)
         elif parsed.path == '/api/commons-bookings':
+            if not self._require_admin():
+                return
             data = load_data()
             bookings = data.get('commons_bookings', [])
             self.send_json({'bookings': bookings, 'count': len(bookings)})
@@ -653,8 +722,10 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'total': 0, 'notices': []})
             return
 
-        # 9. CONTACT MESSAGES & INQUIRIES API (GET)
+        # 9. CONTACT MESSAGES & INQUIRIES API (GET — requires Staff Admin)
         elif parsed.path in ['/api/contact', '/api/messages']:
+            if not self._require_admin():
+                return
             self.send_json(load_messages())
             return
 
@@ -792,22 +863,49 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'authenticated': True, 'chats': auth.list_user_chats(user['id'])})
             return
 
+        elif parsed.path == '/api/admin/me':
+            self.send_json({'authenticated': self._is_admin()})
+            return
+
         elif parsed.path == '/api/admin/users-activity':
+            if not self._require_admin():
+                return
             self.send_json(auth.get_admin_monitor_data())
             return
 
-        # Default: Serve static files (with gzip compression for text/HTML/CSS/JS/SVG)
-        if self._serve_static_gzip_if_supported(decoded_path):
+        elif parsed.path == '/api/admin/security':
+            if not self._require_admin():
+                return
+            self.send_json(auth.get_security_sentinel_data())
+            return
+
+        # Default: Serve static files from RAM cache with pre-gzip + ETag 304
+        if self._serve_static_cached(decoded_path):
             return
         return super().do_GET()
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
-        content_length = int(self.headers.get('Content-Length', 0))
-        post_data = self.rfile.read(content_length)
-        
+        ip = self._client_ip()
+        ua = self.headers.get('User-Agent', '')
         try:
-            body = json.loads(post_data.decode('utf-8')) if post_data else {}
+            content_length = int(self.headers.get('Content-Length', 0))
+        except ValueError:
+            content_length = 0
+        if content_length > MAX_POST_BYTES:
+            self.send_json({'error': 'Payload too large (max 512 KB).'}, status=413)
+            return
+        post_data = self.rfile.read(content_length) if content_length > 0 else b''
+        body_text = post_data.decode('utf-8', errors='replace') if post_data else ''
+
+        # Active Security Sentinel gate for POST payloads (SQLi, XSS, AI prompt-injection/exfiltration, bot floods)
+        blocked, b_status, b_msg = auth.inspect_request_threat(parsed.path, parsed.query, body_text, ip, ua)
+        if blocked:
+            self.send_json({'error': b_msg}, status=b_status)
+            return
+
+        try:
+            body = json.loads(body_text) if body_text else {}
         except Exception:
             body = {}
 
@@ -850,6 +948,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         # 2. UPDATE MULTIMEDIA STUDIO BOOKING ACTION (ADMIN APPROVE/DECLINE)
         elif parsed.path == '/api/studio-bookings/action':
+            if not self._require_admin():
+                return
             data = load_data()
             action = body.get('action')
             booking_id = body.get('id')
@@ -921,6 +1021,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         # 4. UPDATE BOOK RESERVATION ACTION (ADMIN READY/COLLECTED/CANCEL)
         elif parsed.path == '/api/book-reservations/action':
+            if not self._require_admin():
+                return
             data = load_data()
             action = body.get('action')
             res_id = body.get('id')
@@ -991,6 +1093,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         # 4c. LEARNING COMMONS ACTION (CONFIRM/CANCEL/DELETE)
         elif parsed.path == '/api/commons-bookings/action':
+            if not self._require_admin():
+                return
             data = load_data()
             action = body.get('action')
             booking_id = body.get('id')
@@ -1020,25 +1124,25 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json({'error': 'Application not found'}, status=404)
             return
 
-        # 5. ADMIN AUTHENTICATION
+        # 5. ADMIN AUTHENTICATION (Server-Side HttpOnly Cookie, Rate-Limited)
         elif parsed.path == '/api/admin/login':
-            data = load_data()
-            passcode = body.get('passcode', '')
-            admin_pass = data.get('admin_passcode', 'unilagadmin')
-            if passcode == admin_pass or passcode == 'unilag2026':
-                auth.log_activity(None, 'admin@unilag.edu.ng', 'Library Admin', 'STAFF', 'ADMIN', 'ADMIN_LOGIN_SUCCESS', 'admin/index.html', 'Staff portal signed in', self._client_ip(), self.headers.get('User-Agent', ''))
-                self.send_json({
-                    'success': True,
-                    'token': 'unilag_staff_session_' + str(random.randint(100000, 999999)),
-                    'message': 'Staff authentication successful'
-                })
-            else:
-                auth.log_activity(None, 'admin@unilag.edu.ng', 'Unknown', '', 'GUEST', 'ADMIN_LOGIN_FAILED', 'admin/index.html', 'Invalid staff passcode', self._client_ip(), self.headers.get('User-Agent', ''))
-                self.send_json({'error': 'Invalid administrator passcode'}, status=401)
+            res, code, raw_tok = auth.admin_login(body.get('passcode', ''), ip, ua)
+            extra = None
+            if raw_tok:
+                extra = [('Set-Cookie', 'unilag_admin_session={0}; {1}'.format(raw_tok, self._cookie_flags(8 * 3600)))]
+            self.send_json(res, status=code, extra_headers=extra)
+            return
+
+        elif parsed.path == '/api/admin/logout':
+            auth.admin_logout_cookie(self.headers.get('Cookie', ''), ip, ua)
+            extra = [('Set-Cookie', 'unilag_admin_session=; ' + self._cookie_flags(0))]
+            self.send_json({'success': True}, status=200, extra_headers=extra)
             return
 
         # 6. UPDATE NOTICE BANNER
         elif parsed.path == '/api/site-settings':
+            if not self._require_admin():
+                return
             data = load_data()
             banner = body.get('notice_banner', {})
             data['notice_banner'] = banner
@@ -1048,6 +1152,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         # 7. CMS CONTENT API (POST)
         elif parsed.path == '/api/cms':
+            if not self._require_admin():
+                return
             cms_data = load_cms()
             page = body.get('page', '')
             sections = body.get('sections')
@@ -1096,6 +1202,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         # 8. OPAC RECENT ON-DEMAND REFRESH (POST)
         elif parsed.path == '/api/opac-recent/refresh':
+            if not self._require_admin():
+                return
             try:
                 import importlib.util
                 spec = importlib.util.spec_from_file_location("sync_opac_books", os.path.join(DIRECTORY, "scripts", "sync_opac_books.py"))
@@ -1109,6 +1217,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         # 9. LIBRARY NEWS ON-DEMAND REFRESH (POST)
         elif parsed.path == '/api/news-sync/refresh':
+            if not self._require_admin():
+                return
             try:
                 import importlib.util
                 spec = importlib.util.spec_from_file_location("sync_library_news", os.path.join(DIRECTORY, "scripts", "sync_library_news.py"))
@@ -1153,6 +1263,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         # 11. CONTACT MESSAGE ADMIN ACTION (RESOLVE/DELETE)
         elif parsed.path == '/api/messages/action':
+            if not self._require_admin():
+                return
             data = load_messages()
             action = body.get('action')
             msg_id = body.get('id')
@@ -1358,19 +1470,42 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 challenge_token=body.get('challenge_token', ''),
                 challenge_answer=body.get('challenge_answer', ''),
                 honeypot=body.get('website_hp', ''),
-                ip_address=self._client_ip(),
-                user_agent=self.headers.get('User-Agent', '')
+                ip_address=ip,
+                user_agent=ua
             )
             extra = None
             if raw_tok:
-                extra = [('Set-Cookie', 'unilag_session={0}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800'.format(raw_tok))]
+                extra = [('Set-Cookie', 'unilag_session={0}; {1}'.format(raw_tok, self._cookie_flags(604800)))]
             self.send_json(res, status=code, extra_headers=extra)
             return
 
         elif parsed.path == '/api/auth/logout':
-            auth.logout_cookie(self.headers.get('Cookie', ''), self._client_ip(), self.headers.get('User-Agent', ''))
-            extra = [('Set-Cookie', 'unilag_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0')]
+            auth.logout_cookie(self.headers.get('Cookie', ''), ip, ua)
+            extra = [('Set-Cookie', 'unilag_session=; ' + self._cookie_flags(0))]
             self.send_json({'success': True}, status=200, extra_headers=extra)
+            return
+
+        elif parsed.path == '/api/auth/forgot-password':
+            res, code = auth.request_password_reset(
+                email_addr=body.get('email', ''),
+                challenge_token=body.get('challenge_token', ''),
+                challenge_answer=body.get('challenge_answer', ''),
+                honeypot=body.get('website_hp', ''),
+                ip_address=ip,
+                user_agent=ua
+            )
+            self.send_json(res, status=code)
+            return
+
+        elif parsed.path == '/api/auth/reset-password':
+            res, code = auth.complete_password_reset(
+                email_addr=body.get('email', ''),
+                code=body.get('code', ''),
+                new_password=body.get('new_password', ''),
+                ip_address=ip,
+                user_agent=ua
+            )
+            self.send_json(res, status=code)
             return
 
         elif parsed.path == '/api/activity/track':
@@ -1384,18 +1519,22 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 body.get('action', 'PAGE_VIEW'),
                 body.get('page', ''),
                 body.get('detail', ''),
-                self._client_ip(),
-                self.headers.get('User-Agent', '')
+                ip,
+                ua
             )
             self.send_json({'ok': True})
             return
 
         elif parsed.path == '/api/admin/users/status':
+            if not self._require_admin():
+                return
             res, code = auth.admin_update_user_status(body.get('user_id', 0), body.get('status', ''))
             self.send_json(res, status=code)
             return
 
         elif parsed.path == '/api/admin/send-email':
+            if not self._require_admin():
+                return
             to_email = str(body.get('to_email', '')).strip()
             subject = str(body.get('subject', '')).strip() or 'UNILAG Library Notice'
             message = str(body.get('message', '')).strip()
@@ -1407,12 +1546,42 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 None, to_email, 'Admin Notice', '', 'ADMIN',
                 'ADMIN_EMAIL_SENT' if ok else 'ADMIN_EMAIL_FAILED',
                 'admin/index.html', 'Subject: {0} ({1})'.format(subject[:100], info),
-                self._client_ip(), self.headers.get('User-Agent', '')
+                ip, ua
             )
             if ok:
                 self.send_json({'success': True, 'message': 'Email sent to ' + to_email})
             else:
                 self.send_json({'error': 'Email delivery failed: ' + info}, status=500)
+            return
+
+        elif parsed.path == '/api/admin/security/approval':
+            if not self._require_admin():
+                return
+            res, code = auth.resolve_sentinel_approval(
+                body.get('approval_id', 0),
+                body.get('decision', ''),
+                admin_ip=ip
+            )
+            self.send_json(res, status=code)
+            return
+
+        elif parsed.path == '/api/admin/security/unban':
+            if not self._require_admin():
+                return
+            res, code = auth.admin_unban_ip(body.get('ip_address', ''), admin_ip=ip)
+            self.send_json(res, status=code)
+            return
+
+        elif parsed.path == '/api/admin/security/audit':
+            if not self._require_admin():
+                return
+            sec = auth.get_security_sentinel_data()
+            out = ogbon_ai.analyze_security_threats(
+                sec.get('recent_threats', []),
+                sec.get('blocked_ips', []),
+                sec.get('approvals', [])
+            )
+            self.send_json(out)
             return
 
         self.send_json({'error': 'Endpoint not found'}, status=404)

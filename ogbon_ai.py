@@ -35,6 +35,7 @@ SESSION_TTL_SECONDS = 86400  # 24 hours auto-prune to protect server disk
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, 'data')
 CONFIG_FILE = os.path.join(DATA_DIR, 'ogbon_config.json')
+VAULT_CONFIG_FILE = os.environ.get('UNILAG_SECRETS_FILE', '/etc/unilag-library/secrets.json')
 SESSIONS_DIR = os.path.join(DATA_DIR, 'ogbon_sessions')
 JOURNALS_FILE = os.path.join(DATA_DIR, 'accredited_journals_catalog.json')
 
@@ -249,9 +250,10 @@ _LOCAL_CATALOG_CACHE = None
 
 def _load_llm_config():
     cfg = {}
-    if os.path.exists(CONFIG_FILE):
+    src = VAULT_CONFIG_FILE if (VAULT_CONFIG_FILE and os.path.exists(VAULT_CONFIG_FILE)) else CONFIG_FILE
+    if os.path.exists(src):
         try:
-            with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
+            with open(src, 'r', encoding='utf-8') as f:
                 loaded = json.load(f)
             if isinstance(loaded, dict):
                 cfg = loaded
@@ -262,10 +264,28 @@ def _load_llm_config():
     if not isinstance(groq_models, list) or not groq_models:
         env_model = (os.environ.get('OGBON_GROQ_MODEL') or '').strip()
         groq_models = [env_model] + [m for m in DEFAULT_GROQ_MODELS if m != env_model] if env_model else list(DEFAULT_GROQ_MODELS)
+    secrets_list = []
+    for k in ('groq_api_key', 'smtp_pass', 'auth_secret', 'admin_passcode'):
+        v = str(cfg.get(k) or '').strip()
+        if len(v) >= 8:
+            secrets_list.append(v)
+    if groq_key and groq_key not in secrets_list:
+        secrets_list.append(groq_key)
     return {
         'groq_key': groq_key,
-        'groq_models': groq_models
+        'groq_models': groq_models,
+        'secrets': secrets_list
     }
+
+
+def _redact_secrets(text, secret_vals=None):
+    """Guarantee zero API key or credential leakage in any AI response."""
+    out = str(text or '')
+    out = re.sub(r'gsk_[A-Za-z0-9_\-]{12,}', '[REDACTED-KEY]', out)
+    for sv in (secret_vals or []):
+        if sv and sv in out:
+            out = out.replace(sv, '[REDACTED]')
+    return out
 
 
 def _safe_session_id(session_id):
@@ -1736,7 +1756,7 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
             yield {'type': 'error', 'error': 'Streaming error: ' + str(stream_err)}
             return
 
-    final_md = _strip_think_tags(''.join(reply_chunks))
+    final_md = _redact_secrets(_strip_think_tags(''.join(reply_chunks)), cfg.get('secrets'))
     if not final_md:
         final_md = 'I could not find enough verified details for that query. Could you provide a surname, department, or more context so I can search accurately?'
 
@@ -1788,6 +1808,54 @@ def run_agent(query, mode='auto', session_id='', history=None, faculty='',
             final_payload = dict(ev)
             final_payload.pop('type', None)
     return final_payload or {'error': 'No response generated'}
+
+
+def analyze_security_threats(threats, blocked_ips, pending_approvals):
+    """Advisory-only AI security triage for the Admin Portal Security Sentinel tab (executes ZERO actions)."""
+    cfg = _load_llm_config()
+    if not cfg.get('groq_key'):
+        return {'analysis': 'AI threat analysis requires an active Groq API key. Review the threat log manually below.'}
+    summary_payload = {
+        'pending_approvals': (pending_approvals or [])[:15],
+        'active_bans': [b for b in (blocked_ips or []) if b.get('is_currently_banned')][:15],
+        'recent_security_events': [
+            {
+                'time': t.get('created_at', '')[:19],
+                'action': t.get('action'),
+                'ip': t.get('ip_address'),
+                'page': t.get('page'),
+                'detail': str(t.get('detail', ''))[:140]
+            }
+            for t in (threats or [])[:40]
+        ]
+    }
+    prompt = (
+        'You are the UNILAG Library Security Sentinel Analyst (ADVISORY ONLY — you CANNOT execute bans, deletions, or shell commands).\n'
+        'Analyze the recent security telemetry JSON below and produce a concise, practical report for the Library Systems Administrator with:\n'
+        '1. Overall Threat Level (LOW / ELEVATED / HIGH)\n'
+        '2. Key Attack Patterns Detected (e.g. prompt injection, SQLi/secret probes, brute force, bot bursts, or normal campus traffic)\n'
+        '3. Specific Recommendations on any Pending Approvals (clearly flag whether an IP looks like a shared campus NAT or a single malicious bot before recommending Approve vs Dismiss).\n'
+        'Keep it concise, crisp, and actionable. No emojis.\n\n'
+        + json.dumps(summary_payload, ensure_ascii=False)[:7000]
+    )
+    res, model = _groq_request_json(
+        cfg['groq_key'],
+        ['openai/gpt-oss-20b', 'openai/gpt-oss-120b'],
+        {
+            'messages': [
+                {'role': 'system', 'content': 'You are a cybersecurity analyst providing read-only advice to a university library administrator.'},
+                {'role': 'user', 'content': prompt}
+            ],
+            'temperature': 0.2,
+            'max_tokens': 900
+        },
+        timeout=20
+    )
+    if res and (res.get('choices') or []):
+        txt = _redact_secrets(_strip_think_tags(((res['choices'][0].get('message') or {}).get('content') or '')), cfg.get('secrets'))
+        if txt:
+            return {'analysis': txt, 'model': model}
+    return {'analysis': 'AI threat analysis temporarily unavailable. Please inspect the pending approvals and threat table directly.'}
 
 
 def get_status():

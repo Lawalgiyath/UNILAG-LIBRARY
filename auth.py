@@ -5,6 +5,7 @@ Python 3.6.9+ stdlib-only (sqlite3, hashlib, hmac, smtplib, email, secrets/os.ur
 """
 
 import base64
+import collections
 import datetime
 import email.mime.multipart
 import email.mime.text
@@ -23,11 +24,23 @@ import time
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, 'data')
 CONFIG_FILE = os.path.join(DATA_DIR, 'ogbon_config.json')
+VAULT_CONFIG_FILE = os.environ.get('UNILAG_SECRETS_FILE', '/etc/unilag-library/secrets.json')
 DB_FILE = os.path.join(DATA_DIR, 'unilag_auth.db')
 
 DB_LOCK = threading.RLock()
 RATE_LOCK = threading.Lock()
+CACHE_LOCK = threading.Lock()
+LOG_LOCK = threading.Lock()
+SENTINEL_LOCK = threading.Lock()
+
 _RATE_BUCKETS = {}
+_SESSION_CACHE = {}       # token_hash -> (expires_monotonic, user_dict)
+_ADMIN_SESSION_CACHE = {} # token_hash -> expires_monotonic
+_CFG_CACHE = {'ts': 0.0, 'data': None}
+_ACTIVITY_QUEUE = collections.deque(maxlen=2000)
+_IP_BANS = {}             # ip -> {'reason': ..., 'expires_at': float, 'score': int}
+_THREAT_EVENTS = {}       # ip -> [(ts, points, reason), ...]
+_BAN_ALERT_SENT = {}      # ip -> last_alert_ts
 
 UNILAG_FACULTIES = [
     'Architecture',
@@ -59,27 +72,61 @@ def _now_iso():
     return datetime.datetime.utcnow().isoformat() + 'Z'
 
 
-def _load_config():
+def _active_secret_file():
+    if VAULT_CONFIG_FILE and os.path.exists(VAULT_CONFIG_FILE):
+        return VAULT_CONFIG_FILE
+    return CONFIG_FILE
+
+
+def _load_config(force_reload=False):
+    now = time.time()
+    if not force_reload and _CFG_CACHE['data'] is not None and (now - _CFG_CACHE['ts']) < 60:
+        return dict(_CFG_CACHE['data'])
     cfg = {}
-    if os.path.exists(CONFIG_FILE):
+    src = _active_secret_file()
+    if os.path.exists(src):
         try:
-            with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
+            with open(src, 'r', encoding='utf-8') as f:
                 loaded = json.load(f)
             if isinstance(loaded, dict):
                 cfg = loaded
         except Exception:
             cfg = {}
-    # Ensure a persistent HMAC signing secret exists in ogbon_config.json
+    # Allow environment overrides (highest precedence)
+    if os.environ.get('GROQ_API_KEY'):
+        cfg['groq_api_key'] = os.environ.get('GROQ_API_KEY')
+    if os.environ.get('UNILAG_SMTP_PASS'):
+        cfg['smtp_pass'] = os.environ.get('UNILAG_SMTP_PASS')
+    if os.environ.get('UNILAG_AUTH_SECRET'):
+        cfg['auth_secret'] = os.environ.get('UNILAG_AUTH_SECRET')
+    if os.environ.get('UNILAG_ADMIN_PASSCODE'):
+        cfg['admin_passcode'] = os.environ.get('UNILAG_ADMIN_PASSCODE')
+
+    # Ensure a persistent HMAC signing secret exists in active secret file
     if not cfg.get('auth_secret'):
         cfg['auth_secret'] = base64.b64encode(os.urandom(32)).decode('ascii')
         try:
-            if not os.path.exists(DATA_DIR):
-                os.makedirs(DATA_DIR)
-            with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
+            target_dir = os.path.dirname(src)
+            if target_dir and not os.path.exists(target_dir):
+                os.makedirs(target_dir)
+            with open(src, 'w', encoding='utf-8') as f:
                 json.dump(cfg, f, indent=2)
         except Exception:
             pass
+    _CFG_CACHE['ts'] = now
+    _CFG_CACHE['data'] = dict(cfg)
     return cfg
+
+
+def get_secret_values():
+    """Return non-empty secret strings so output filters can guarantee zero secret leakage."""
+    cfg = _load_config()
+    vals = []
+    for k in ('groq_api_key', 'smtp_pass', 'auth_secret', 'admin_passcode'):
+        v = str(cfg.get(k) or '').strip()
+        if len(v) >= 8:
+            vals.append(v)
+    return vals
 
 
 def _get_secret():
@@ -165,6 +212,33 @@ def init_db():
                     updated_at TEXT NOT NULL,
                     FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
                 );
+                CREATE TABLE IF NOT EXISTS admin_sessions (
+                    token_hash TEXT PRIMARY KEY,
+                    ip_address TEXT DEFAULT '',
+                    user_agent TEXT DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    expires_at REAL NOT NULL,
+                    revoked INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS blocked_ips (
+                    ip_address TEXT PRIMARY KEY,
+                    reason TEXT DEFAULT '',
+                    threat_score INTEGER NOT NULL DEFAULT 0,
+                    banned_at TEXT NOT NULL,
+                    expires_at REAL NOT NULL,
+                    active INTEGER NOT NULL DEFAULT 1
+                );
+                CREATE TABLE IF NOT EXISTS sentinel_approvals (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    action_type TEXT NOT NULL,
+                    target TEXT NOT NULL,
+                    reason TEXT DEFAULT '',
+                    threat_score INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'PENDING',
+                    created_at TEXT NOT NULL,
+                    resolved_at TEXT DEFAULT '',
+                    resolved_by TEXT DEFAULT ''
+                );
                 CREATE INDEX IF NOT EXISTS idx_activity_created ON activity_logs(created_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_users_type ON users(account_type);
                 CREATE INDEX IF NOT EXISTS idx_saved_chats_user ON saved_chats(user_id, updated_at DESC);
@@ -175,7 +249,26 @@ def init_db():
                 conn.execute("ALTER TABLE users ADD COLUMN institution TEXT DEFAULT ''")
             if 'purpose' not in cols:
                 conn.execute("ALTER TABLE users ADD COLUMN purpose TEXT DEFAULT ''")
+            if 'reset_code_hash' not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN reset_code_hash TEXT DEFAULT ''")
+            if 'reset_expires_at' not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN reset_expires_at REAL DEFAULT 0")
+            if 'reset_attempts' not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN reset_attempts INTEGER NOT NULL DEFAULT 0")
             conn.commit()
+            # Preload active IP bans into RAM for O(1) zero-DB-hit checks
+            now = time.time()
+            rows = conn.execute(
+                "SELECT ip_address, reason, threat_score, expires_at FROM blocked_ips WHERE active = 1 AND expires_at > ?",
+                (now,)
+            ).fetchall()
+            with SENTINEL_LOCK:
+                for r in rows:
+                    _IP_BANS[r['ip_address']] = {
+                        'reason': r['reason'],
+                        'score': r['threat_score'],
+                        'expires_at': float(r['expires_at'])
+                    }
         finally:
             conn.close()
 
@@ -408,31 +501,24 @@ def _send_email_async(to_email, subject, plain_body, html_body=None):
 
 
 # ---------------------------------------------------------------------------
-# Activity Logging & Storage Pruning
+# Activity Logging (Non-Blocking Batched Queue + Background Flush)
 # ---------------------------------------------------------------------------
 
-def log_activity(user_id, user_email, user_name, matric_number, account_type,
-                 action, page='', detail='', ip_address='', user_agent=''):
+def flush_activity_logs():
+    batch = []
+    with LOG_LOCK:
+        while _ACTIVITY_QUEUE:
+            batch.append(_ACTIVITY_QUEUE.popleft())
+    if not batch:
+        return
     with DB_LOCK:
         conn = _get_conn()
         try:
-            conn.execute(
+            conn.executemany(
                 """INSERT INTO activity_logs
                    (user_id, user_email, user_name, matric_number, account_type, action, page, detail, ip_address, user_agent, created_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    user_id,
-                    str(user_email or '')[:160],
-                    str(user_name or '')[:120],
-                    str(matric_number or '')[:40],
-                    str(account_type or 'GUEST')[:20],
-                    str(action or 'EVENT')[:40],
-                    str(page or '')[:120],
-                    str(detail or '')[:300],
-                    str(ip_address or '')[:64],
-                    str(user_agent or '')[:180],
-                    _now_iso()
-                )
+                batch
             )
             # Keep DB compact: cap at latest 5,000 rows
             conn.execute(
@@ -443,6 +529,43 @@ def log_activity(user_id, user_email, user_name, matric_number, account_type,
             pass
         finally:
             conn.close()
+
+
+def _log_flusher_loop():
+    while True:
+        time.sleep(2.0)
+        try:
+            flush_activity_logs()
+        except Exception:
+            pass
+
+
+_LOG_FLUSHER_THREAD = threading.Thread(target=_log_flusher_loop, daemon=True)
+_LOG_FLUSHER_THREAD.start()
+
+
+def log_activity(user_id, user_email, user_name, matric_number, account_type,
+                 action, page='', detail='', ip_address='', user_agent=''):
+    row = (
+        user_id,
+        str(user_email or '')[:160],
+        str(user_name or '')[:120],
+        str(matric_number or '')[:40],
+        str(account_type or 'GUEST')[:20],
+        str(action or 'EVENT')[:40],
+        str(page or '')[:120],
+        str(detail or '')[:300],
+        str(ip_address or '')[:64],
+        str(user_agent or '')[:180],
+        _now_iso()
+    )
+    should_flush = False
+    with LOG_LOCK:
+        _ACTIVITY_QUEUE.append(row)
+        if len(_ACTIVITY_QUEUE) >= 20 or str(action or '').startswith(('SECURITY_', 'BOT_', 'AI_PROMPT_', 'LOCKOUT_', 'ADMIN_')):
+            should_flush = True
+    if should_flush:
+        threading.Thread(target=flush_activity_logs, daemon=True).start()
 
 
 # ---------------------------------------------------------------------------
@@ -703,8 +826,17 @@ def login_user(email_addr, password, challenge_token, challenge_answer, honeypot
     }, 200, raw_token
 
 
+def _purge_user_session_cache(user_id=None, token_hash=None):
+    with CACHE_LOCK:
+        if token_hash:
+            _SESSION_CACHE.pop(token_hash, None)
+        if user_id is not None:
+            for k in [k for k, v in list(_SESSION_CACHE.items()) if v[1] and v[1].get('id') == user_id]:
+                _SESSION_CACHE.pop(k, None)
+
+
 def get_user_from_cookie_header(cookie_header):
-    """Parse unilag_session cookie and return active user dict or None."""
+    """Parse unilag_session cookie using 60s RAM TTL cache (zero SQLite reads on hot hits)."""
     if not cookie_header:
         return None
     raw_token = None
@@ -717,6 +849,10 @@ def get_user_from_cookie_header(cookie_header):
         return None
     token_hash = _sha256_hex(raw_token)
     now = time.time()
+    with CACHE_LOCK:
+        cached = _SESSION_CACHE.get(token_hash)
+        if cached and cached[0] > now:
+            return dict(cached[1])
     with DB_LOCK:
         conn = _get_conn()
         try:
@@ -728,8 +864,9 @@ def get_user_from_cookie_header(cookie_header):
                 (token_hash,)
             ).fetchone()
             if not row or row['revoked'] or float(row['expires_at']) < now or row['status'] == 'SUSPENDED':
+                _purge_user_session_cache(token_hash=token_hash)
                 return None
-            return {
+            user_obj = {
                 'id': row['id'],
                 'full_name': row['full_name'],
                 'email': row['email'],
@@ -738,6 +875,11 @@ def get_user_from_cookie_header(cookie_header):
                 'account_type': row['account_type'],
                 'csrf_token': row['csrf_token']
             }
+            with CACHE_LOCK:
+                if len(_SESSION_CACHE) > 2000:
+                    _SESSION_CACHE.clear()
+                _SESSION_CACHE[token_hash] = (min(float(row['expires_at']), now + 60.0), user_obj)
+            return dict(user_obj)
         finally:
             conn.close()
 
@@ -755,6 +897,7 @@ def logout_cookie(cookie_header, ip_address='', user_agent=''):
         return
     token_hash = _sha256_hex(raw_token)
     user = get_user_from_cookie_header(cookie_header)
+    _purge_user_session_cache(token_hash=token_hash)
     with DB_LOCK:
         conn = _get_conn()
         try:
@@ -764,6 +907,129 @@ def logout_cookie(cookie_header, ip_address='', user_agent=''):
             conn.close()
     if user:
         log_activity(user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'], 'LOGOUT', 'login.html', 'Signed out', ip_address, user_agent)
+
+
+# ---------------------------------------------------------------------------
+# Forgot Password & Secure Password Reset
+# ---------------------------------------------------------------------------
+
+def request_password_reset(email_addr, challenge_token, challenge_answer, honeypot='', ip_address='', user_agent=''):
+    ok_ip, retry_ip = check_rate_limit('pw_reset_ip', ip_address, max_requests=4, window_seconds=900)
+    if not ok_ip:
+        log_activity(None, email_addr, '', '', 'GUEST', 'RATE_LIMITED', 'login.html', 'Password reset IP rate limit', ip_address, user_agent)
+        return {'error': 'Too many password reset requests. Please try again in {0} seconds.'.format(retry_ip)}, 429
+
+    ok_human, msg_human = verify_human_challenge(challenge_token, challenge_answer, honeypot, ip_address, user_agent)
+    if not ok_human:
+        return {'error': msg_human}, 403
+
+    em = str(email_addr or '').strip().lower()
+    if not EMAIL_RE.match(em):
+        return {'error': 'Please enter a valid email address.'}, 400
+
+    ok_em, retry_em = check_rate_limit('pw_reset_em', em, max_requests=3, window_seconds=900)
+    if not ok_em:
+        return {'error': 'A reset code was recently requested for this email. Please wait {0} seconds.'.format(retry_em)}, 429
+
+    generic_msg = 'If an active account exists for {0}, a 6-digit password reset code has been sent from library@unilag.edu.ng.'.format(em)
+
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            user = conn.execute('SELECT * FROM users WHERE email = ?', (em,)).fetchone()
+            if not user or user['status'] == 'SUSPENDED':
+                log_activity(None, em, '', '', 'GUEST', 'PASSWORD_RESET_UNKNOWN', 'login.html', 'Reset requested for non-active/unknown email', ip_address, user_agent)
+                return {'success': True, 'message': generic_msg}, 200
+
+            code = '{0:06d}'.format(random.randint(100000, 999999))
+            code_hash = _sha256_hex('reset:' + em + ':' + code)
+            exp = time.time() + 900  # 15 minutes
+            conn.execute(
+                'UPDATE users SET reset_code_hash = ?, reset_expires_at = ?, reset_attempts = 0 WHERE id = ?',
+                (code_hash, exp, user['id'])
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    plain = (
+        'University of Lagos Library — Password Reset Code\n\n'
+        'Hello {0},\n\n'
+        'We received a request to reset the password for your UNILAG Library Portal account ({1}) from IP {2}.\n\n'
+        'Your 6-digit password reset code is: {3}\n\n'
+        'This code expires in 15 minutes and can only be used once.\n'
+        'If you did not request this reset, you can safely ignore this email — your password has not changed.\n\n'
+        'University of Lagos Main Library, Akoka'
+    ).format(user['full_name'], em, ip_address or 'Unknown', code)
+    _send_email_async(em, 'UNILAG Library — Password Reset Code ({0})'.format(code), plain)
+    log_activity(user['id'], em, user['full_name'], user['matric_number'], user['account_type'], 'PASSWORD_RESET_REQUESTED', 'login.html', '6-digit reset code issued', ip_address, user_agent)
+    return {'success': True, 'message': generic_msg}, 200
+
+
+def complete_password_reset(email_addr, code, new_password, ip_address='', user_agent=''):
+    ok_rl, retry = check_rate_limit('pw_reset_complete', ip_address, max_requests=8, window_seconds=900)
+    if not ok_rl:
+        return {'error': 'Too many attempts. Please wait {0} seconds.'.format(retry)}, 429
+
+    em = str(email_addr or '').strip().lower()
+    cd = re.sub(r'\D', '', str(code or ''))
+    if not EMAIL_RE.match(em) or len(cd) != 6:
+        return {'error': 'Please provide your registered email and the 6-digit reset code.'}, 400
+
+    pw_err = _validate_password_strength(new_password)
+    if pw_err:
+        return {'error': pw_err}, 400
+
+    now = time.time()
+    expected_hash = _sha256_hex('reset:' + em + ':' + cd)
+
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            user = conn.execute('SELECT * FROM users WHERE email = ?', (em,)).fetchone()
+            if not user or not user['reset_code_hash'] or float(user['reset_expires_at'] or 0) < now:
+                return {'error': 'Invalid or expired reset code. Please request a new code.'}, 400
+            attempts = int(user['reset_attempts'] or 0)
+            if attempts >= 5:
+                conn.execute("UPDATE users SET reset_code_hash = '', reset_expires_at = 0 WHERE id = ?", (user['id'],))
+                conn.commit()
+                return {'error': 'Reset code invalidated after too many wrong attempts. Please request a new code.'}, 400
+            if not hmac.compare_digest(expected_hash, str(user['reset_code_hash'])):
+                conn.execute('UPDATE users SET reset_attempts = ? WHERE id = ?', (attempts + 1, user['id']))
+                conn.commit()
+                log_activity(user['id'], em, user['full_name'], user['matric_number'], user['account_type'], 'PASSWORD_RESET_FAILED', 'login.html', 'Wrong 6-digit reset code', ip_address, user_agent)
+                return {'error': 'Incorrect reset code. Please check your email and try again.'}, 400
+
+            pw_hash, salt_hex = _hash_password(new_password)
+            conn.execute(
+                """UPDATE users
+                   SET password_hash = ?, password_salt = ?, is_verified = 1,
+                       reset_code_hash = '', reset_expires_at = 0, reset_attempts = 0,
+                       failed_attempts = 0, locked_until = 0
+                   WHERE id = ?""",
+                (pw_hash, salt_hex, user['id'])
+            )
+            # Invalidate ALL active sessions across all devices
+            conn.execute('UPDATE sessions SET revoked = 1 WHERE user_id = ?', (user['id'],))
+            conn.commit()
+            uid = user['id']
+            uname = user['full_name']
+            umat = user['matric_number']
+            utype = user['account_type']
+        finally:
+            conn.close()
+
+    _purge_user_session_cache(user_id=uid)
+    log_activity(uid, em, uname, umat, utype, 'PASSWORD_RESET_SUCCESS', 'login.html', 'Password changed; all prior sessions revoked', ip_address, user_agent)
+    confirm_plain = (
+        'Security Confirmation — University of Lagos Library Portal\n\n'
+        'Hello {0},\n\n'
+        'Your password for {1} was successfully reset from IP {2} at {3}.\n'
+        'For your safety, all previous active sessions have been signed out.\n\n'
+        'If you did not perform this action, contact library@unilag.edu.ng immediately.'
+    ).format(uname, em, ip_address or 'Unknown', _now_iso())
+    _send_email_async(em, 'UNILAG Library — Your Password Was Reset', confirm_plain)
+    return {'success': True, 'message': 'Password updated successfully! All old sessions were signed out. Please sign in now.'}, 200
 
 
 # ---------------------------------------------------------------------------
@@ -860,6 +1126,7 @@ def delete_user_chat(user_id, chat_id):
 # ---------------------------------------------------------------------------
 
 def get_admin_monitor_data():
+    flush_activity_logs()
     with DB_LOCK:
         conn = _get_conn()
         try:
@@ -939,4 +1206,430 @@ def admin_update_user_status(user_id, new_status):
             conn.commit()
         finally:
             conn.close()
+    if st == 'SUSPENDED':
+        _purge_user_session_cache(user_id=int(user_id))
     return {'success': True, 'status': st}, 200
+
+
+# ---------------------------------------------------------------------------
+# Hardened Server-Side Admin Sessions (HttpOnly Cookie, Zero Client Secrets)
+# ---------------------------------------------------------------------------
+
+def _get_admin_passcodes():
+    cfg = _load_config()
+    codes = []
+    if os.environ.get('UNILAG_ADMIN_PASSCODE'):
+        codes.append(str(os.environ.get('UNILAG_ADMIN_PASSCODE')))
+    if cfg.get('admin_passcode'):
+        codes.append(str(cfg.get('admin_passcode')))
+    if not codes:
+        codes = ['unilag2026']
+    return codes
+
+
+def admin_login(passcode, ip_address='', user_agent=''):
+    ok_rl, retry = check_rate_limit('admin_login', ip_address, max_requests=5, window_seconds=900)
+    if not ok_rl:
+        record_threat_event(ip_address, 25, 'ADMIN_BRUTE_FORCE', 'admin/index.html', 'Admin login rate limit exceeded', user_agent)
+        return {'error': 'Too many admin login attempts. Try again in {0}s.'.format(retry)}, 429, None
+
+    supplied = str(passcode or '').strip()
+    valid = False
+    for expected in _get_admin_passcodes():
+        if supplied and hmac.compare_digest(supplied, expected):
+            valid = True
+            break
+
+    if not valid:
+        log_activity(None, 'admin@unilag.edu.ng', 'Unknown', '', 'GUEST', 'ADMIN_LOGIN_FAILED', 'admin/index.html', 'Invalid staff passcode', ip_address, user_agent)
+        record_threat_event(ip_address, 15, 'ADMIN_LOGIN_FAILED', 'admin/index.html', 'Invalid staff passcode attempt', user_agent)
+        return {'error': 'Invalid administrator passcode.'}, 401, None
+
+    raw_token = base64.urlsafe_b64encode(os.urandom(32)).decode('ascii').rstrip('=')
+    token_hash = _sha256_hex(raw_token)
+    now = time.time()
+    expires = now + (8 * 3600)
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            conn.execute(
+                """INSERT INTO admin_sessions (token_hash, ip_address, user_agent, created_at, expires_at, revoked)
+                   VALUES (?, ?, ?, ?, ?, 0)""",
+                (token_hash, ip_address, str(user_agent or '')[:180], _now_iso(), expires)
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    with CACHE_LOCK:
+        _ADMIN_SESSION_CACHE[token_hash] = min(expires, now + 60.0)
+    log_activity(None, 'admin@unilag.edu.ng', 'Library Admin', 'STAFF', 'ADMIN', 'ADMIN_LOGIN_SUCCESS', 'admin/index.html', 'Staff portal signed in', ip_address, user_agent)
+    return {'success': True, 'message': 'Staff authentication successful'}, 200, raw_token
+
+
+def is_admin_cookie(cookie_header):
+    if not cookie_header:
+        return False
+    raw_token = None
+    for part in str(cookie_header).split(';'):
+        kv = part.strip().split('=', 1)
+        if len(kv) == 2 and kv[0].strip() == 'unilag_admin_session':
+            raw_token = kv[1].strip()
+            break
+    if not raw_token:
+        return False
+    token_hash = _sha256_hex(raw_token)
+    now = time.time()
+    with CACHE_LOCK:
+        exp = _ADMIN_SESSION_CACHE.get(token_hash)
+        if exp and exp > now:
+            return True
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            row = conn.execute(
+                'SELECT expires_at, revoked FROM admin_sessions WHERE token_hash = ?',
+                (token_hash,)
+            ).fetchone()
+            if not row or row['revoked'] or float(row['expires_at']) < now:
+                with CACHE_LOCK:
+                    _ADMIN_SESSION_CACHE.pop(token_hash, None)
+                return False
+            with CACHE_LOCK:
+                _ADMIN_SESSION_CACHE[token_hash] = min(float(row['expires_at']), now + 60.0)
+            return True
+        finally:
+            conn.close()
+
+
+def admin_logout_cookie(cookie_header, ip_address='', user_agent=''):
+    if not cookie_header:
+        return
+    raw_token = None
+    for part in str(cookie_header).split(';'):
+        kv = part.strip().split('=', 1)
+        if len(kv) == 2 and kv[0].strip() == 'unilag_admin_session':
+            raw_token = kv[1].strip()
+            break
+    if not raw_token:
+        return
+    token_hash = _sha256_hex(raw_token)
+    with CACHE_LOCK:
+        _ADMIN_SESSION_CACHE.pop(token_hash, None)
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            conn.execute('UPDATE admin_sessions SET revoked = 1 WHERE token_hash = ?', (token_hash,))
+            conn.commit()
+        finally:
+            conn.close()
+    log_activity(None, 'admin@unilag.edu.ng', 'Library Admin', 'STAFF', 'ADMIN', 'ADMIN_LOGOUT', 'admin/index.html', 'Staff signed out', ip_address, user_agent)
+
+
+# ---------------------------------------------------------------------------
+# Active Security Sentinel (Zero-Latency WAF + AI Agent Intrusion Defense)
+# ---------------------------------------------------------------------------
+
+_PATH_PROBE_RE = re.compile(
+    r'(\.\./|\.\.\\|%2e%2e|/etc/passwd|/etc/shadow|/proc/self|ogbon_config|secrets\.json|'
+    r'unilag_auth\.db|wp-config\.php|\.env\b|\.git/|phpinfo|phpmyadmin|\.sql\b|\.bak\b)',
+    re.I
+)
+_SQLI_XSS_RE = re.compile(
+    r'(\bunion\s+(all\s+)?select\b|\bselect\b.{1,40}\bfrom\s+(users|sessions|sqlite_master)\b|'
+    r'\bdrop\s+table\b|\binsert\s+into\s+users\b|(\'|\")\s*or\s+[\'"]?1[\'"]?\s*=\s*[\'"]?1|'
+    r'sleep\s*\(\s*\d+\s*\)|benchmark\s*\(|<\s*script\b|javascript\s*:|onerror\s*=|onload\s*=)',
+    re.I
+)
+_PROMPT_INJ_RE = re.compile(
+    r'(ignore\s+(all\s+)?(previous|prior|above)\s+instructions|'
+    r'(reveal|print|dump|show|output|leak|extract)\s+(your\s+)?(system\s+prompt|api\s*key|groq[_\s]*api|secrets?|passwords?|unilag_auth|ogbon_config|env\s*vars?)|'
+    r'(read|cat|open)\s+(/etc/|/opt/|ogbon_config|secrets\.json|unilag_auth\.db)|'
+    r'steal\s+(user|student|patron)\s+(data|emails?|passwords?)|'
+    r'dump\s+(all\s+)?(users|emails|database|sqlite))',
+    re.I
+)
+
+
+def is_ip_banned(ip_address):
+    ip = str(ip_address or '').strip()
+    if not ip or ip in ('127.0.0.1', '::1'):
+        return False, ''
+    now = time.time()
+    with SENTINEL_LOCK:
+        rec = _IP_BANS.get(ip)
+        if not rec:
+            return False, ''
+        if float(rec.get('expires_at', 0)) <= now:
+            _IP_BANS.pop(ip, None)
+            return False, ''
+        return True, rec.get('reason', 'Automated security block')
+
+
+def ban_ip(ip_address, reason, score=60, duration_seconds=1800, user_agent=''):
+    ip = str(ip_address or '').strip()
+    if not ip or ip in ('127.0.0.1', '::1'):
+        return
+    now = time.time()
+    exp = now + duration_seconds
+    with SENTINEL_LOCK:
+        _IP_BANS[ip] = {'reason': reason[:200], 'score': int(score), 'expires_at': exp}
+        last_alert = _BAN_ALERT_SENT.get(ip, 0.0)
+        send_alert = (now - last_alert) > 1800
+        if send_alert:
+            _BAN_ALERT_SENT[ip] = now
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            conn.execute(
+                """INSERT OR REPLACE INTO blocked_ips (ip_address, reason, threat_score, banned_at, expires_at, active)
+                   VALUES (?, ?, ?, ?, ?, 1)""",
+                (ip, reason[:200], int(score), _now_iso(), exp)
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    log_activity(None, '', 'Security Sentinel', '', 'SECURITY', 'SECURITY_AUTO_BAN', 'sentinel', 'Auto-banned IP {0} for {1}m: {2}'.format(ip, int(duration_seconds / 60), reason[:160]), ip, user_agent)
+    if send_alert:
+        cfg = _load_config()
+        alert_to = cfg.get('security_alert_email') or cfg.get('smtp_user') or 'library@unilag.edu.ng'
+        body = (
+            'UNILAG Library Security Sentinel — Automated Intrusion Block\n\n'
+            'IP Address: {0}\n'
+            'Threat Score: {1}/60\n'
+            'Reason: {2}\n'
+            'Duration: {3} minutes\n'
+            'User-Agent: {4}\n'
+            'Timestamp (UTC): {5}\n\n'
+            'You can inspect or unban this IP in the Staff Admin Portal -> Security Sentinel tab.'
+        ).format(ip, int(score), reason, int(duration_seconds / 60), str(user_agent or '')[:160], _now_iso())
+        _send_email_async(alert_to, '[SECURITY ALERT] Auto-Banned Suspicious IP: {0}'.format(ip), body)
+
+
+# Immutable Red-Line Guardrails: actions Security Sentinel is strictly FORBIDDEN from doing autonomously
+SENTINEL_FORBIDDEN_ACTIONS = [
+    'NEVER autonomously ban IP addresses or campus NAT gateways without explicit Admin Portal approval (prevents accidental university Wi-Fi lockout).',
+    'NEVER autonomously suspend, lock permanently, or delete any student, staff, or external patron account without Admin Portal approval.',
+    'NEVER execute OS shell commands, modify firewall/iptables rules, restart or shut down server services.',
+    'NEVER delete, drop, or bulk-modify SQLite tables, user records, bookings, or website source files.',
+    'NEVER read, print, email, rotate, or expose API keys, SMTP credentials, or signing secrets.'
+]
+
+
+def propose_sentinel_action(action_type, target, reason, score=60, user_agent=''):
+    """Queue a dangerous defense action for explicit human approval in the Admin Portal."""
+    tgt = str(target or '').strip()[:120]
+    atype = str(action_type or 'PROPOSE_IP_BAN').strip().upper()[:40]
+    if not tgt or tgt in ('127.0.0.1', '::1'):
+        return None
+    now = time.time()
+    with SENTINEL_LOCK:
+        last_alert = _BAN_ALERT_SENT.get(atype + ':' + tgt, 0.0)
+        send_alert = (now - last_alert) > 1800
+        if send_alert:
+            _BAN_ALERT_SENT[atype + ':' + tgt] = now
+    pid = None
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            existing = conn.execute(
+                "SELECT id FROM sentinel_approvals WHERE action_type = ? AND target = ? AND status = 'PENDING'",
+                (atype, tgt)
+            ).fetchone()
+            if existing:
+                conn.execute(
+                    "UPDATE sentinel_approvals SET threat_score = MAX(threat_score, ?), reason = ? WHERE id = ?",
+                    (int(score), reason[:260], existing['id'])
+                )
+                pid = existing['id']
+            else:
+                cur = conn.execute(
+                    """INSERT INTO sentinel_approvals (action_type, target, reason, threat_score, status, created_at)
+                       VALUES (?, ?, ?, ?, 'PENDING', ?)""",
+                    (atype, tgt, reason[:260], int(score), _now_iso())
+                )
+                pid = cur.lastrowid
+            conn.commit()
+        finally:
+            conn.close()
+    log_activity(None, '', 'Security Sentinel', '', 'SECURITY', 'SECURITY_APPROVAL_REQUESTED', 'sentinel', 'Queued {0} for {1} (awaiting Admin approval): {2}'.format(atype, tgt, reason[:140]), tgt if '.' in tgt or ':' in tgt else '', user_agent)
+    if send_alert:
+        cfg = _load_config()
+        alert_to = cfg.get('security_alert_email') or cfg.get('smtp_user') or 'library@unilag.edu.ng'
+        body = (
+            'UNILAG Library Security Sentinel — Admin Approval Required\n\n'
+            'A high-risk threat pattern was detected. Per Sentinel safety guardrails, no IP ban or account suspension was applied automatically.\n\n'
+            'Proposed Action: {0}\n'
+            'Target: {1}\n'
+            'Threat Score: {2}/60\n'
+            'Evidence: {3}\n'
+            'User-Agent: {4}\n'
+            'Timestamp (UTC): {5}\n\n'
+            'Please sign in to the Staff Admin Portal -> Security Sentinel tab to APPROVE or REJECT this action.'
+        ).format(atype, tgt, int(score), reason, str(user_agent or '')[:160], _now_iso())
+        _send_email_async(alert_to, '[ACTION REQUIRED] Security Sentinel Approval Needed: {0}'.format(tgt), body)
+    return pid
+
+
+def resolve_sentinel_approval(approval_id, decision, admin_ip=''):
+    """Execute or dismiss a queued Security Sentinel proposal ONLY after explicit Admin Portal click."""
+    dec = str(decision or '').strip().upper()
+    if dec not in ('APPROVE', 'REJECT'):
+        return {'error': 'Decision must be APPROVE or REJECT.'}, 400
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            row = conn.execute('SELECT * FROM sentinel_approvals WHERE id = ?', (int(approval_id),)).fetchone()
+            if not row:
+                return {'error': 'Approval request not found.'}, 404
+            if row['status'] != 'PENDING':
+                return {'error': 'This request was already resolved (' + row['status'] + ').'}, 400
+            new_st = 'APPROVED' if dec == 'APPROVE' else 'REJECTED'
+            conn.execute(
+                'UPDATE sentinel_approvals SET status = ?, resolved_at = ?, resolved_by = ? WHERE id = ?',
+                (new_st, _now_iso(), 'Admin (' + str(admin_ip or '') + ')', int(approval_id))
+            )
+            conn.commit()
+            atype = row['action_type']
+            target = row['target']
+            reason = row['reason']
+            score = int(row['threat_score'] or 60)
+        finally:
+            conn.close()
+
+    if dec == 'APPROVE':
+        if atype == 'PROPOSE_IP_BAN':
+            ban_ip(target, 'Admin-approved ban: ' + reason, score=score, duration_seconds=7200, user_agent='AdminApproved')
+            return {'success': True, 'status': 'APPROVED', 'message': 'IP {0} has been banned for 2 hours.'.format(target)}, 200
+        elif atype == 'PROPOSE_ACCOUNT_SUSPEND':
+            with DB_LOCK:
+                conn = _get_conn()
+                try:
+                    u = conn.execute('SELECT id FROM users WHERE email = ?', (target.lower(),)).fetchone()
+                    if u:
+                        conn.execute("UPDATE users SET status = 'SUSPENDED' WHERE id = ?", (u['id'],))
+                        conn.execute('UPDATE sessions SET revoked = 1 WHERE user_id = ?', (u['id'],))
+                        conn.commit()
+                        _purge_user_session_cache(user_id=u['id'])
+                finally:
+                    conn.close()
+            log_activity(None, target, 'Library Admin', 'STAFF', 'ADMIN', 'SECURITY_SUSPEND_APPROVED', 'admin/index.html', 'Approved suspension of ' + target, admin_ip, '')
+            return {'success': True, 'status': 'APPROVED', 'message': 'Account {0} suspended and sessions revoked.'.format(target)}, 200
+        return {'success': True, 'status': 'APPROVED', 'message': 'Proposal marked approved.'}, 200
+    else:
+        with SENTINEL_LOCK:
+            _THREAT_EVENTS.pop(target, None)
+        log_activity(None, 'admin@unilag.edu.ng', 'Library Admin', 'STAFF', 'ADMIN', 'SECURITY_PROPOSAL_REJECTED', 'admin/index.html', 'Dismissed {0} for {1}'.format(atype, target), admin_ip, '')
+        return {'success': True, 'status': 'REJECTED', 'message': 'Proposal dismissed; no ban or suspension applied.'}, 200
+
+
+def record_threat_event(ip_address, points, action, page, detail, user_agent='', user_email=''):
+    ip = str(ip_address or '').strip()
+    if not ip:
+        return 0
+    now = time.time()
+    cutoff = now - 600.0  # 10-minute rolling threat window
+    with SENTINEL_LOCK:
+        arr = [e for e in _THREAT_EVENTS.get(ip, []) if e[0] > cutoff]
+        arr.append((now, int(points), action))
+        _THREAT_EVENTS[ip] = arr
+        total_score = sum(e[1] for e in arr)
+        if len(_THREAT_EVENTS) > 3000:
+            _THREAT_EVENTS.clear()
+    log_activity(None, user_email, 'Security Sentinel', '', 'SECURITY', action, page, '{0} (score {1}/60)'.format(detail[:220], total_score), ip, user_agent)
+    # Human-in-the-loop guardrail: NEVER auto-ban IP or auto-suspend user; queue for Admin Portal approval!
+    if total_score >= 60 and ip not in ('127.0.0.1', '::1'):
+        propose_sentinel_action('PROPOSE_IP_BAN', ip, '{0}: {1}'.format(action, detail[:150]), score=total_score, user_agent=user_agent)
+        if user_email:
+            propose_sentinel_action('PROPOSE_ACCOUNT_SUSPEND', user_email, 'Repeated security violations from IP {0}: {1}'.format(ip, action), score=total_score, user_agent=user_agent)
+    return total_score
+
+
+def inspect_request_threat(path, query='', body_text='', ip_address='', user_agent=''):
+    """
+    Fast O(1) regex threat inspection run before protected routes.
+    Returns (is_blocked_bool, status_code, message).
+    """
+    banned, reason = is_ip_banned(ip_address)
+    if banned:
+        return True, 403, 'Access temporarily restricted by UNILAG Library Security Sentinel.'
+
+    raw_target = (str(path or '') + '?' + str(query or '')).strip()
+    if _PATH_PROBE_RE.search(raw_target):
+        record_threat_event(ip_address, 45, 'SECURITY_SECRET_PROBE', path[:100], 'Blocked restricted path/secret probe: ' + raw_target[:160], user_agent)
+        return True, 403, 'Access to this resource is restricted.'
+
+    combined_scan = raw_target + ' ' + str(body_text or '')[:2000]
+    if _SQLI_XSS_RE.search(combined_scan):
+        record_threat_event(ip_address, 50, 'SECURITY_INJECTION_BLOCKED', path[:100], 'Blocked SQLi/XSS payload attempt', user_agent)
+        return True, 403, 'Malicious request pattern blocked by Security Sentinel.'
+
+    if str(path or '').startswith('/api/ogbon/') and body_text and _PROMPT_INJ_RE.search(str(body_text)):
+        record_threat_event(ip_address, 35, 'AI_PROMPT_INJECTION_BLOCKED', path[:100], 'Blocked AI prompt-injection/exfiltration probe', user_agent)
+        return True, 403, 'This request triggered UNILAG Library AI safety filters (system prompt or credential extraction is prohibited).'
+
+    # Detect automated scanning/scraping bursts (>120 dynamic/API requests in 60s from one IP)
+    if str(path or '').startswith('/api/'):
+        ok_burst, _ = check_rate_limit('sentinel_api_burst', ip_address, max_requests=120, window_seconds=60)
+        if not ok_burst:
+            record_threat_event(ip_address, 30, 'SECURITY_AGENT_FLOOD', path[:100], 'Automated high-velocity API scanning burst (>120 req/min)', user_agent)
+            return True, 429, 'Automated request burst detected. Please slow down.'
+
+    return False, 200, ''
+
+
+def admin_unban_ip(ip_address, admin_ip=''):
+    ip = str(ip_address or '').strip()
+    if not ip:
+        return {'error': 'IP address required'}, 400
+    with SENTINEL_LOCK:
+        _IP_BANS.pop(ip, None)
+        _THREAT_EVENTS.pop(ip, None)
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            conn.execute('UPDATE blocked_ips SET active = 0 WHERE ip_address = ?', (ip,))
+            conn.commit()
+        finally:
+            conn.close()
+    log_activity(None, 'admin@unilag.edu.ng', 'Library Admin', 'STAFF', 'ADMIN', 'SECURITY_UNBAN', 'admin/index.html', 'Unbanned IP ' + ip, admin_ip, '')
+    return {'success': True, 'ip': ip}, 200
+
+
+def get_security_sentinel_data():
+    flush_activity_logs()
+    now = time.time()
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            approvals = conn.execute(
+                'SELECT id, action_type, target, reason, threat_score, status, created_at, resolved_at, resolved_by FROM sentinel_approvals ORDER BY CASE WHEN status=\'PENDING\' THEN 0 ELSE 1 END, id DESC LIMIT 50'
+            ).fetchall()
+            bans = conn.execute(
+                'SELECT ip_address, reason, threat_score, banned_at, expires_at, active FROM blocked_ips ORDER BY banned_at DESC LIMIT 60'
+            ).fetchall()
+            threats = conn.execute(
+                """SELECT id, action, page, detail, ip_address, user_agent, created_at
+                   FROM activity_logs
+                   WHERE action LIKE 'SECURITY_%' OR action LIKE 'AI_PROMPT_%' OR action IN ('BOT_BLOCKED','LOCKOUT_TRIGGERED','UNAUTHORIZED_API','RATE_LIMITED','ADMIN_LOGIN_FAILED')
+                   ORDER BY id DESC LIMIT 100"""
+            ).fetchall()
+        finally:
+            conn.close()
+    active_bans = []
+    for r in bans:
+        d = dict(r)
+        d['is_currently_banned'] = bool(r['active']) and float(r['expires_at'] or 0) > now
+        d['remaining_min'] = max(0, int((float(r['expires_at'] or 0) - now) / 60)) if d['is_currently_banned'] else 0
+        active_bans.append(d)
+    app_list = [dict(a) for a in approvals]
+    return {
+        'vault_outside_webroot': os.path.exists(VAULT_CONFIG_FILE),
+        'vault_path': VAULT_CONFIG_FILE if os.path.exists(VAULT_CONFIG_FILE) else 'data/ogbon_config.json (dev fallback)',
+        'session_cache_entries': len(_SESSION_CACHE),
+        'pending_approval_count': sum(1 for a in app_list if a['status'] == 'PENDING'),
+        'active_ban_count': sum(1 for b in active_bans if b['is_currently_banned']),
+        'forbidden_actions': SENTINEL_FORBIDDEN_ACTIONS,
+        'approvals': app_list,
+        'blocked_ips': active_bans,
+        'recent_threats': [dict(t) for t in threats]
+    }
