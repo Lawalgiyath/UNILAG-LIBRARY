@@ -618,8 +618,8 @@ def _load_llm_config():
     openai_key = os.environ.get('OPENAI_API_KEY') or cfg.get('openai_api_key', '')
     gemini_model = os.environ.get('OGBON_GEMINI_MODEL') or cfg.get('gemini_model', 'gemini-2.0-flash')
     openai_model = os.environ.get('OGBON_OPENAI_MODEL') or cfg.get('openai_model', 'gpt-4o-mini')
-    local_llm_url = os.environ.get('OGBON_LOCAL_LLM_URL') or cfg.get('local_llm_url', 'http://127.0.0.1:8091/v1/chat/completions')
-    local_llm_health_url = os.environ.get('OGBON_LOCAL_LLM_HEALTH_URL') or cfg.get('local_llm_health_url', 'http://127.0.0.1:8091/health')
+    local_llm_url = os.environ.get('OGBON_LOCAL_LLM_URL') or cfg.get('local_llm_url', '')
+    local_llm_health_url = os.environ.get('OGBON_LOCAL_LLM_HEALTH_URL') or cfg.get('local_llm_health_url', '')
     local_llm_model = os.environ.get('OGBON_LOCAL_LLM_MODEL') or cfg.get('local_llm_model', 'Qwen2.5-3B-Instruct-Q4_K_M')
     return {
         'gemini_key': (gemini_key or '').strip(),
