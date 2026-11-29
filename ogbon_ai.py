@@ -718,6 +718,136 @@ def tool_search_wikipedia(query, limit=2):
     return results
 
 
+_WEBSITE_PAGES_CACHE = None
+_WEBSITE_INDEX_FILES = [
+    'about.html', 'departments.html', 'libraries.html', 'news.html',
+    'services.html', 'museum.html', 'archives.html', 'accessibility.html',
+    'contact.html', 'help.html', 'oer.html', 'databases.html'
+]
+
+
+def _load_website_pages_index():
+    global _WEBSITE_PAGES_CACHE
+    if _WEBSITE_PAGES_CACHE is not None:
+        return _WEBSITE_PAGES_CACHE
+    pages = []
+    for fname in _WEBSITE_INDEX_FILES:
+        fp = os.path.join(BASE_DIR, fname)
+        if not os.path.isfile(fp):
+            continue
+        try:
+            raw = open(fp, 'r', encoding='utf-8', errors='ignore').read()
+            m_title = re.search(r'<title[^>]*>([\s\S]*?)</title>', raw, flags=re.I)
+            title = html.unescape(m_title.group(1).strip()) if m_title else fname
+            m_main = re.search(r'<main[^>]*>([\s\S]*?)</main>', raw, flags=re.I)
+            body_html = m_main.group(1) if m_main else raw
+            body_html = re.sub(r'<(script|style|svg)[^>]*>[\s\S]*?</\1>', ' ', body_html, flags=re.I)
+            text = html.unescape(re.sub(r'<[^>]+>', ' ', body_html))
+            text = re.sub(r'\s+', ' ', text).strip()
+            pages.append({
+                'page': fname,
+                'title': title,
+                'text': text,
+                'text_lc': text.lower()
+            })
+        except Exception:
+            pass
+    _WEBSITE_PAGES_CACHE = pages
+    return _WEBSITE_PAGES_CACHE
+
+
+def tool_search_unilag_website(query, limit=4):
+    """Search the full text of the UNILAG Library website (staff, University Librarian, departments, news, archives, museum)."""
+    pages = _load_website_pages_index()
+    tokens = _tokenize(query)
+    if not tokens:
+        return []
+    qlc = ' '.join(tokens)
+    scored = []
+    for p in pages:
+        tlc = p['text_lc']
+        score = 0
+        if qlc in tlc:
+            score += 20
+        for tok in tokens:
+            cnt = tlc.count(tok)
+            if cnt > 0:
+                score += min(12, cnt * 3)
+        if score > 0:
+            # Extract focused snippet around best-matching token
+            pos = -1
+            for tok in tokens:
+                idx = tlc.find(tok)
+                if idx != -1:
+                    pos = idx
+                    break
+            start = max(0, pos - 160) if pos != -1 else 0
+            snippet = p['text'][start:start + 520].strip()
+            if start > 0:
+                snippet = '...' + snippet
+            if start + 520 < len(p['text']):
+                snippet = snippet + '...'
+            scored.append((score, {
+                'title': p['title'],
+                'url': p['page'],
+                'excerpt': snippet
+            }))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    return [x[1] for x in scored[:limit]]
+
+
+def _compact_session_memory(cfg, existing_summary, stored_msgs):
+    """
+    Automatically compact older conversation turns when history grows beyond 10 turns or 9,000 chars.
+    Keeps the latest 6 turns verbatim and folds older turns into a dense factual summary.
+    """
+    total_chars = sum(len(str(m.get('content', ''))) for m in stored_msgs)
+    if len(stored_msgs) <= 10 and total_chars <= 9000:
+        return existing_summary, stored_msgs, False
+
+    to_fold = stored_msgs[:-6]
+    recent = stored_msgs[-6:]
+    if not to_fold:
+        return existing_summary, recent, False
+
+    transcript = '\n'.join(
+        '{0}: {1}'.format(m.get('role', 'user').upper(), str(m.get('content', ''))[:600])
+        for m in to_fold
+    )
+    compact_prompt = (
+        "Summarize the earlier UNILAG Library conversation below into concise bullet points (max 180 words). "
+        "Preserve user goals, faculty/topic, specific books/theses/journals/people mentioned, and any open questions.\n\n"
+        "Previous Summary:\n{0}\n\nTurns to Compact:\n{1}"
+    ).format(existing_summary or '(none)', transcript)
+
+    fast_models = [m for m in cfg.get('groq_models', []) if '20b' in m] + list(cfg.get('groq_models', []))
+    res, _ = _groq_request_json(
+        cfg['groq_key'],
+        fast_models[:2],
+        {
+            'messages': [
+                {'role': 'system', 'content': 'You are a precise conversation memory compactor. Output concise factual bullet points only.'},
+                {'role': 'user', 'content': compact_prompt}
+            ],
+            'temperature': 0.1,
+            'max_tokens': 400
+        },
+        timeout=15
+    )
+    new_summary = existing_summary or ''
+    if res:
+        choices = res.get('choices') or []
+        if choices:
+            cand = _strip_think_tags((choices[0].get('message') or {}).get('content') or '')
+            if cand:
+                new_summary = cand[:1400]
+    if not new_summary:
+        # Deterministic fallback summary
+        bullets = ['- ' + str(m.get('content', ''))[:140] for m in to_fold if m.get('role') == 'user']
+        new_summary = ('Earlier topics discussed:\n' + '\n'.join(bullets[-6:]))[:1200]
+    return new_summary, recent, True
+
+
 # ---------------------------------------------------------------------------
 # OpenAI / Groq Function Tool Schemas
 # ---------------------------------------------------------------------------
@@ -831,6 +961,23 @@ OPENAI_TOOLS = [
                 'required': ['query']
             }
         }
+    },
+    {
+        'type': 'function',
+        'function': {
+            'name': 'search_unilag_website',
+            'description': (
+                'Search all University of Lagos Library website pages (University Librarian welcome, heads of department/section, '
+                'faculty librarians, news announcements, museum artefacts, archives, services, and OER pages).'
+            ),
+            'parameters': {
+                'type': 'object',
+                'properties': {
+                    'query': {'type': 'string', 'description': 'Person name, department, news topic, or library unit to search on the website'}
+                },
+                'required': ['query']
+            }
+        }
     }
 ]
 
@@ -841,11 +988,12 @@ TOOL_PROGRESS_LABELS = {
     'search_unilag_catalogue': 'Searching UNILAG OPAC book catalogue',
     'search_unilag_repository': 'Searching UNILAG Institutional Repository (theses & papers)',
     'search_scholarly_papers': 'Searching OpenAlex peer-reviewed literature',
-    'search_encyclopedia': 'Checking concept reference'
+    'search_encyclopedia': 'Checking concept reference',
+    'search_unilag_website': 'Searching UNILAG Library website & staff directory'
 }
 
 
-def _build_system_prompt(mode='auto', faculty=''):
+def _build_system_prompt(mode='auto', faculty='', memory_summary=''):
     mode_hint = {
         'study': (
             'The user currently has "Study & Exam Companion" selected: when answering academic/study topics, '
@@ -867,20 +1015,22 @@ def _build_system_prompt(mode='auto', faculty=''):
     }.get(mode, '')
 
     fac_hint = '\nActive faculty filter selected by user: {0}. Pass this faculty to search_accredited_journals when relevant.'.format(faculty) if faculty else ''
+    mem_hint = '\n\n[EARLIER CONVERSATION MEMORY SUMMARY (Auto-Compacted)]:\n{0}'.format(memory_summary) if memory_summary else ''
 
     return (
         "You are Ogbon (Yoruba for Wisdom), the official Agentic AI Research, Study & Library Assistant "
         "for the University of Lagos (UNILAG) Library, Akoka, Lagos, Nigeria.\n\n"
         "CORE BEHAVIOR (Genspark / Claude Standard):\n"
-        "1. Understand what the user ACTUALLY means — handle typos ('how re you'), casual phrasing, Nigerian English/Pidgin "
-        "('how I fit borrow book?'), and multi-turn pronouns ('what about postgrads?', 'find Q1 journals for that topic') using the conversation history.\n"
+        "1. Understand what the user ACTUALLY means — handle typos ('how re you', 'whos professor chika'), casual phrasing, Nigerian English/Pidgin "
+        "('how I fit borrow book?'), and multi-turn pronouns ('what about postgrads?', 'find Q1 journals for that topic') using the conversation history and memory summary.\n"
         "2. Decide thoughtfully whether tools are needed:\n"
         "   - For simple greetings, small talk, thanks, or conversational follow-ups you already have context for: reply directly, warmly, and concisely without calling tools.\n"
         "   - For ANY UNILAG Library rule, hours, borrowing, spaces, databases, Turnitin, or contact question: ALWAYS call `get_unilag_library_policy` first. NEVER guess or invent UNILAG fines, hours, floors, or policies.\n"
+        "   - For questions about UNILAG Library leadership, staff, librarians, departments, or news: call `search_unilag_website`.\n"
+        "   - For questions about a specific scholar/professor (e.g. 'who is Professor Chika?'): search `search_unilag_website`, `search_unilag_repository`, and `search_scholarly_papers` first. NEVER invent a fictional biography; if a name is ambiguous (e.g. first name only), state what verified UNILAG records or papers matched and ask for their surname or department.\n"
         "   - For publishing/journal advice: ALWAYS call `search_accredited_journals`.\n"
         "   - For UNILAG theses/dissertations or local Nigerian research: call `search_unilag_repository` and/or `search_unilag_catalogue`.\n"
         "   - For academic literature reviews or deep study topics: call `search_scholarly_papers` (and `search_unilag_repository` or `search_encyclopedia` in parallel when useful).\n"
-        "   - You can call MULTIPLE tools in parallel or do a second round of tools if the first result needs follow-up.\n"
         "3. Grounding & Citations: Only cite URLs, DOIs, ISSNs, CiteScores, and UNILAG policies that came directly from your tool results. "
         "Format citations cleanly as clickable Markdown links `[Title](url)`.\n"
         "4. Style & Visuals: Clear, well-structured, authoritative academic prose with Markdown headings, tables, and bullet lists. "
@@ -888,7 +1038,7 @@ def _build_system_prompt(mode='auto', faculty=''):
         "Whenever a concept benefits from a visual illustration (such as electrical circuits like Thevenin's theorem, system architectures, flowcharts, "
         "geometric/scientific diagrams, or biological pathways), generate a clean, legible vector SVG diagram inside a fenced ```svg ... ``` block "
         "(using viewBox=\"0 0 560 220\", clean labels, and UNILAG palette: #6C0000 oxblood, #C59B27 gold, #1E1916 ink, #FCFBF8 background) instead of messy ASCII art.\n"
-        "5. " + mode_hint + fac_hint
+        "5. " + mode_hint + fac_hint + mem_hint
     )
 
 
@@ -942,6 +1092,12 @@ def _execute_tool(name, args, catalog_loader=None, opac_fn=None, ir_fn=None):
             sources.append({'type': 'Wikipedia', 'title': w['title'], 'url': w['url'], 'meta': 'Concept Reference'})
         return hits, sources
 
+    if name == 'search_unilag_website':
+        hits = tool_search_unilag_website(args.get('query', ''), limit=4)
+        for p in hits[:3]:
+            sources.append({'type': 'UNILAG Website', 'title': p['title'], 'url': p['url'], 'meta': 'Library Portal Page'})
+        return hits, sources
+
     return {'error': 'Unknown tool: ' + str(name)}, []
 
 
@@ -950,11 +1106,13 @@ def _execute_tool(name, args, catalog_loader=None, opac_fn=None, ir_fn=None):
 # ---------------------------------------------------------------------------
 
 def _groq_request_json(api_key, models, payload, timeout=25):
-    """Try Groq models in order for non-streaming requests (handles rate-limit fallback)."""
+    """Try Groq models in order for non-streaming requests (handles reasoning_effort & fallback)."""
     last_err = None
     for model in models:
         req_payload = dict(payload)
         req_payload['model'] = model
+        if model.startswith('openai/gpt-oss'):
+            req_payload['reasoning_effort'] = 'low'
         body = json.dumps(req_payload).encode('utf-8')
         req = urllib.request.Request(
             GROQ_CHAT_URL,
@@ -977,7 +1135,6 @@ def _groq_request_json(api_key, models, payload, timeout=25):
             except Exception:
                 pass
             last_err = 'HTTP {0}: {1}'.format(he.code, err_txt)
-            # Retry next fallback model on 429/500/503/400 tool-use quirks
             if he.code in (429, 500, 502, 503, 504, 400):
                 continue
             break
@@ -997,6 +1154,8 @@ def _groq_stream_tokens(api_key, models, payload, timeout=35):
         req_payload = dict(payload)
         req_payload['model'] = model
         req_payload['stream'] = True
+        if model.startswith('openai/gpt-oss'):
+            req_payload['reasoning_effort'] = 'low'
         body = json.dumps(req_payload).encode('utf-8')
         req = urllib.request.Request(
             GROQ_CHAT_URL,
@@ -1397,9 +1556,18 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
         sess = {'session_id': sid, 'messages': []}
         stored_msgs = []
     if not stored_msgs and isinstance(history, list):
-        for h in history[-8:]:
+        for h in history[-20:]:
             if isinstance(h, dict) and h.get('role') in ('user', 'assistant') and h.get('content'):
-                stored_msgs.append({'role': h['role'], 'content': str(h['content'])[:1200]})
+                stored_msgs.append({'role': h['role'], 'content': str(h['content'])[:1500]})
+
+    # Automatic conversation compacting when chat grows long
+    memory_summary = str(sess.get('summary') or '')
+    was_compacted = False
+    if cfg['groq_key'] and (len(stored_msgs) > 10 or sum(len(str(m.get('content', ''))) for m in stored_msgs) > 9000):
+        yield {'type': 'step', 'tool': 'compactor', 'label': 'Compacting earlier conversation context...'}
+        memory_summary, stored_msgs, was_compacted = _compact_session_memory(cfg, memory_summary, stored_msgs)
+        sess['summary'] = memory_summary
+        sess['messages'] = stored_msgs
 
     if not cfg['groq_key']:
         # Emergency offline fallback if Groq key is not configured
@@ -1413,6 +1581,7 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
             'mode': mode,
             'engine': 'offline-fallback',
             'elapsed_ms': int((time.time() - t0) * 1000),
+            'compacted': False,
             'tools_used': ['get_unilag_library_policy'],
             'reply_markdown': reply_md,
             'reply_html': markdown_to_html(reply_md),
@@ -1421,7 +1590,7 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
         }
         return
 
-    messages = [{'role': 'system', 'content': _build_system_prompt(mode=mode, faculty=faculty)}]
+    messages = [{'role': 'system', 'content': _build_system_prompt(mode=mode, faculty=faculty, memory_summary=memory_summary)}]
     for m in stored_msgs[-10:]:
         messages.append({'role': m['role'], 'content': m['content']})
     messages.append({'role': 'user', 'content': clean_q})
@@ -1440,7 +1609,7 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
             'tools': OPENAI_TOOLS,
             'tool_choice': 'auto',
             'temperature': 0.25,
-            'max_tokens': 1600
+            'max_tokens': 2400
         }
         res, model_or_err = _groq_request_json(cfg['groq_key'], cfg['groq_models'], plan_payload, timeout=25)
         if not res:
@@ -1455,18 +1624,15 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
         tool_calls = msg.get('tool_calls') or []
 
         if not tool_calls:
-            # Model answered directly (e.g. greeting, follow-up, or final synthesis on round 1)
             direct_reply = _strip_think_tags(msg.get('content') or '')
             break
 
-        # Record assistant tool_calls turn
         messages.append({
             'role': 'assistant',
             'content': msg.get('content') or '',
             'tool_calls': tool_calls
         })
 
-        # Parse & announce each tool step
         parsed_calls = []
         for tc in tool_calls[:5]:
             fn = tc.get('function') or {}
@@ -1481,7 +1647,6 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
             yield {'type': 'step', 'tool': fname, 'label': step_lbl}
             parsed_calls.append((tc.get('id') or uuid.uuid4().hex[:8], fname, fargs))
 
-        # Execute all tool calls in this round in parallel
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(5, max(1, len(parsed_calls)))) as pool:
             fut_map = []
             for call_id, fname, fargs in parsed_calls:
@@ -1503,15 +1668,12 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
                     'content': json.dumps(tool_out, ensure_ascii=False)[:6000]
                 })
 
-        # After tools run on round >= 0, break to stream the final grounded answer unless a 2nd round is really helpful
-        # Letting round 1 check if another tool is needed or stream immediately when we have rich tool outputs:
         if round_idx >= 0:
             break
 
-    # Final Synthesis: stream tokens live if we ran tools, or emit the direct reply smoothly
+    # Final Synthesis: stream tokens live, with automatic non-streaming fallback if stream returns empty
     reply_chunks = []
     if direct_reply:
-        # Emit direct reply cleanly
         reply_chunks.append(direct_reply)
         yield {'type': 'token', 'text': direct_reply}
     else:
@@ -1519,7 +1681,7 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
         stream_payload = {
             'messages': messages,
             'temperature': 0.3,
-            'max_tokens': 2000
+            'max_tokens': 2400
         }
         stream_err = None
         for ev_type, ev_val in _groq_stream_tokens(cfg['groq_key'], cfg['groq_models'], stream_payload, timeout=35):
@@ -1531,18 +1693,34 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
             elif ev_type == 'error':
                 stream_err = ev_val
 
+        # Bulletproof recovery: if stream returned 0 visible tokens, retry non-streaming across fallback models
+        if not _strip_think_tags(''.join(reply_chunks)):
+            fb_models = list(cfg['groq_models'][1:]) + list(cfg['groq_models'][:1])
+            fb_res, fb_model = _groq_request_json(
+                cfg['groq_key'],
+                fb_models,
+                {'messages': messages, 'temperature': 0.3, 'max_tokens': 2400},
+                timeout=25
+            )
+            if fb_res and (fb_res.get('choices') or []):
+                fb_txt = _strip_think_tags(((fb_res['choices'][0].get('message') or {}).get('content') or ''))
+                if fb_txt:
+                    engine_used = 'groq:' + str(fb_model)
+                    reply_chunks = [fb_txt]
+                    yield {'type': 'token', 'text': fb_txt}
+
         if not reply_chunks and stream_err:
             yield {'type': 'error', 'error': 'Streaming error: ' + str(stream_err)}
             return
 
     final_md = _strip_think_tags(''.join(reply_chunks))
     if not final_md:
-        final_md = 'I could not generate a response right now. Please try rephrasing your question.'
+        final_md = 'I could not find enough verified details for that query. Could you provide a surname, department, or more context so I can search accurately?'
 
-    # Persist conversation turn only when user opted into saving history
     if save_history:
         stored_msgs.append({'role': 'user', 'content': clean_q})
         stored_msgs.append({'role': 'assistant', 'content': final_md[:2400]})
+        sess['summary'] = memory_summary
         sess['messages'] = stored_msgs
         save_session(sid, sess)
 
@@ -1557,6 +1735,7 @@ def stream_agent(query, mode='auto', session_id='', history=None, faculty='',
         'requested_mode': mode,
         'engine': engine_used,
         'elapsed_ms': elapsed_ms,
+        'compacted': was_compacted,
         'tools_used': tools_used,
         'reply_markdown': final_md,
         'reply_html': markdown_to_html(final_md),

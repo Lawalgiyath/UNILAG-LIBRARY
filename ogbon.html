@@ -696,7 +696,7 @@ document.addEventListener('DOMContentLoaded', function () {
     sendBtn.disabled = true;
     inputEl.value = '';
 
-    var histPayload = state.messages.slice(-11, -1).map(function (m) {
+    var histPayload = state.messages.slice(-25, -1).map(function (m) {
       return { role: m.role, content: m.content };
     });
 
@@ -735,6 +735,10 @@ document.addEventListener('DOMContentLoaded', function () {
       if (!resp.ok || !resp.body) {
         var errJson = {};
         try { errJson = await resp.json(); } catch (e) {}
+        if (resp.status === 401 && errJson.login_required) {
+          window.location.href = errJson.login_url || 'login.html?next=/ogbon.html';
+          return;
+        }
         throw new Error(errJson.error || ('HTTP ' + resp.status));
       }
 
@@ -775,11 +779,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
       if (!finalData) throw new Error('Stream ended unexpectedly');
       if (finalData.session_id) state.sessionId = finalData.session_id;
+      var toolsList = (finalData.tools_used || []).slice();
+      if (finalData.compacted) toolsList.push('Context Auto-Compacted');
       state.messages.push({
         role: 'assistant',
         content: finalData.reply_markdown || streamedText,
         html: finalData.reply_html || '',
-        tools: finalData.tools_used || [],
+        tools: toolsList,
         sources: finalData.sources || [],
         suggestions: finalData.suggestions || [],
         elapsed_ms: finalData.elapsed_ms || 0

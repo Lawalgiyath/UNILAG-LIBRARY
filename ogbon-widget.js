@@ -340,7 +340,21 @@
           history: histPayload
         })
       });
-      if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
+      if (!res.ok || !res.body) {
+        var errBody = {};
+        try { errBody = await res.json(); } catch (e) {}
+        if (res.status === 401 && errBody.login_required) {
+          state.messages.push({
+            role: 'assistant',
+            content: 'Sign in required to use Ogbon AI.',
+            html: '<p><strong>Sign in required:</strong> Please <a href="login.html?next=/ogbon.html">sign in or create a UNILAG / External account</a> to chat with &#7884;gb&#7885;&#769;n AI.</p>',
+            tools: []
+          });
+          saveState();
+          return;
+        }
+        throw new Error(errBody.error || ('HTTP ' + res.status));
+      }
 
       var reader = res.body.getReader();
       var decoder = new TextDecoder('utf-8');

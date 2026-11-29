@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Patron Sign In &amp; Registration | University of Lagos Library</title>
-<meta name="description" content="Sign in or register for your University of Lagos Library account with verified school email, matric number, and human verification.">
+<meta name="description" content="Sign in or register for University of Lagos Library subscribed databases and Ogbon AI. Separate registration paths for UNILAG members and external visitors.">
 <meta name="theme-color" content="#6C0000">
 <link rel="icon" href="assets/logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,28 +13,30 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="style2.css">
 <style>
-  .auth-sec{padding:clamp(34px,5vw,68px) 0;background:var(--bone,#F5F2EA);min-height:74vh;}
-  .auth-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,480px);gap:38px;align-items:start;}
-  .auth-intro h1{font-family:"Instrument Serif",Georgia,serif;font-size:clamp(38px,4.8vw,58px);font-weight:400;line-height:1.05;margin:10px 0 14px;color:#1e1916;}
+  .auth-sec{padding:clamp(30px,4.5vw,60px) 0;background:var(--bone,#F5F2EA);min-height:76vh;}
+  .auth-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,520px);gap:36px;align-items:start;}
+  .auth-intro h1{font-family:"Instrument Serif",Georgia,serif;font-size:clamp(36px,4.6vw,56px);font-weight:400;line-height:1.05;margin:10px 0 14px;color:#1e1916;}
   .auth-intro h1 em{color:#6C0000;}
-  .auth-intro p{font-size:15px;line-height:1.65;color:#3d332c;max-width:48ch;margin-bottom:22px;}
-  .auth-perks{display:grid;gap:12px;max-width:480px;}
+  .auth-intro p{font-size:15px;line-height:1.65;color:#3d332c;max-width:48ch;margin-bottom:20px;}
+  .auth-gate-banner{display:none;margin-bottom:18px;padding:12px 15px;border-radius:11px;background:#FFF7ED;border:1px solid #FDBA74;color:#9A3412;font-size:13.5px;line-height:1.45;}
+  .auth-gate-banner.show{display:block;}
+  .auth-perks{display:grid;gap:12px;max-width:490px;}
   .auth-perk{background:#fff;border:1px solid rgba(28,22,19,0.1);border-radius:12px;padding:13px 16px;}
   .auth-perk strong{display:block;font-size:13.5px;color:#6C0000;margin-bottom:3px;}
   .auth-perk span{font-size:12.5px;color:#5a4f47;line-height:1.45;}
-  .auth-card{background:#fff;border:1px solid rgba(28,22,19,0.12);border-radius:20px;padding:28px;box-shadow:0 20px 50px rgba(24,14,10,0.08);}
-  .auth-tabs{display:flex;gap:6px;background:#F3EFE6;padding:5px;border-radius:11px;margin-bottom:22px;}
-  .auth-tab{flex:1;border:none;background:transparent;padding:9px 12px;border-radius:8px;font-size:13px;font-weight:600;color:#4a3f37;cursor:pointer;transition:.16s;}
+  .auth-card{background:#fff;border:1px solid rgba(28,22,19,0.12);border-radius:20px;padding:26px;box-shadow:0 20px 50px rgba(24,14,10,0.08);}
+  .auth-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;background:#F3EFE6;padding:5px;border-radius:11px;margin-bottom:20px;}
+  .auth-tab{border:none;background:transparent;padding:8px 6px;border-radius:8px;font-size:12px;font-weight:600;color:#4a3f37;cursor:pointer;transition:.16s;text-align:center;}
   .auth-tab.active{background:#6C0000;color:#fff;}
-  .auth-form{display:none;flex-direction:column;gap:14px;}
+  .auth-form{display:none;flex-direction:column;gap:13px;}
   .auth-form.active{display:flex;}
-  .af-field label{display:block;font-family:"IBM Plex Mono",monospace;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:#5a4f47;margin-bottom:5px;}
+  .af-head-tag{font-family:"IBM Plex Mono",monospace;font-size:11px;padding:6px 10px;border-radius:8px;line-height:1.4;}
+  .af-head-tag.unilag{background:#ECFDF5;color:#065F46;border:1px solid #A7F3D0;}
+  .af-head-tag.ext{background:#FFF7ED;color:#9A3412;border:1px solid #FED7AA;}
+  .af-field label{display:block;font-family:"IBM Plex Mono",monospace;font-size:10.5px;text-transform:uppercase;letter-spacing:0.06em;color:#5a4f47;margin-bottom:5px;}
   .af-field input,.af-field select{width:100%;padding:10px 12px;border:1px solid rgba(28,22,19,0.2);border-radius:10px;font-family:inherit;font-size:14px;background:#FCFBF8;color:#1e1916;outline:none;box-sizing:border-box;}
   .af-field input:focus,.af-field select:focus{border-color:#6C0000;background:#fff;}
-  .af-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
-  .af-badge{display:inline-block;margin-top:5px;font-family:"IBM Plex Mono",monospace;font-size:11px;padding:3px 8px;border-radius:6px;}
-  .af-badge.unilag{background:#E8F5E9;color:#1B5E20;border:1px solid #C8E6C9;}
-  .af-badge.ext{background:#FFF3E0;color:#9A3412;border:1px solid #FED7AA;}
+  .af-row{display:grid;grid-template-columns:1fr 1fr;gap:11px;}
   .af-human{background:#F9F6EE;border:1px solid rgba(197,155,39,0.4);border-radius:12px;padding:12px;}
   .af-human-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;}
   .af-human-top img{height:44px;border-radius:7px;display:block;}
@@ -44,17 +46,17 @@
   .af-btn{width:100%;padding:12px;border:none;border-radius:11px;background:#6C0000;color:#fff;font-size:14px;font-weight:600;cursor:pointer;transition:background .16s;}
   .af-btn:hover{background:#520000;}
   .af-btn:disabled{opacity:0.6;cursor:not-allowed;}
-  .af-msg{padding:11px 13px;border-radius:10px;font-size:13px;line-height:1.45;display:none;}
+  .af-msg{padding:11px 13px;border-radius:10px;font-size:13px;line-height:1.45;display:none;margin-bottom:14px;}
   .af-msg.err{display:block;background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;}
   .af-msg.ok{display:block;background:#ECFDF5;color:#065F46;border:1px solid #A7F3D0;}
   .profile-box{display:none;flex-direction:column;gap:14px;}
   .profile-box.active{display:flex;}
   .profile-meta{background:#F9F6EE;border:1px solid rgba(197,155,39,0.35);border-radius:12px;padding:15px;font-size:13.5px;line-height:1.65;}
   .profile-actions{display:flex;gap:10px;flex-wrap:wrap;}
-  .profile-actions a,.profile-actions button{flex:1;text-align:center;text-decoration:none;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;}
+  .profile-actions a,.profile-actions button{flex:1;text-align:center;text-decoration:none;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;min-width:120px;}
   .pa-primary{background:#6C0000;color:#fff;border:none;}
   .pa-ghost{background:#fff;color:#6C0000;border:1px solid rgba(108,0,0,0.3);}
-  @media(max-width:860px){.auth-grid{grid-template-columns:1fr;}.af-row{grid-template-columns:1fr;}}
+  @media(max-width:900px){.auth-grid{grid-template-columns:1fr;}.af-row{grid-template-columns:1fr;}.auth-tabs{grid-template-columns:1fr 1fr;}}
 </style>
 </head>
 <body data-page="account">
@@ -81,6 +83,7 @@
         <a href="index.html">Home</a>
         <a href="services.html">Services</a>
         <a href="search.html">Catalogue</a>
+        <a href="databases.html">E-Databases</a>
         <a href="journals-accredited.html">Where to Publish</a>
         <a href="ogbon.html">&#7884;gb&#7885;&#769;n AI</a>
         <a href="contact.html">Contact</a>
@@ -92,17 +95,24 @@
   <div class="wrap">
     <div class="auth-grid">
       <div class="auth-intro">
-        <div class="crumbs mono"><a href="index.html">Home</a><i></i><span>Patron Account</span></div>
-        <h1>UNILAG Library<br><em class="ital">Patron Access</em>.</h1>
-        <p>Sign in with your University of Lagos institutional email and matric number to save &#7884;gb&#7885;&#769;n AI research sessions, receive official library security alerts, and personalize journal discovery across all 19 faculties.</p>
+        <div class="crumbs mono"><a href="index.html">Home</a><i></i><span>Patron Access</span></div>
+        <h1>UNILAG Library<br><em class="ital">Protected Portal</em>.</h1>
+        <p>Sign in to unlock <strong>Subscribed E-Databases</strong> and <strong>&#7884;gb&#7885;&#769;n AI</strong>. We provide separate registration paths for University of Lagos students/staff and external visiting researchers.</p>
+
+        <div id="gateBanner" class="auth-gate-banner"></div>
+
         <div class="auth-perks">
           <div class="auth-perk">
-            <strong>Official UNILAG Community Verification</strong>
-            <span>Accounts registered with <code>@unilag.edu.ng</code> or <code>@live.unilag.edu.ng</code> and a valid Matric/Staff ID are automatically verified into the UNILAG Patron Registry. External emails are tracked on a separate guest registry.</span>
+            <strong>UNILAG Students &amp; Staff Registration</strong>
+            <span>Use your official <code>@unilag.edu.ng</code> or <code>@live.unilag.edu.ng</code> email, Matric Number / Staff ID, and Faculty (all 19 faculties supported).</span>
           </div>
           <div class="auth-perk">
-            <strong>Stringent Account &amp; Human Security</strong>
-            <span>Protected by PBKDF2-SHA256 salted hashing (200,000 rounds), single-use HMAC human verification challenges, anti-bot honeypots, HttpOnly session cookies, and instant email alerts from <code>library@unilag.edu.ng</code>.</span>
+            <strong>Separate External / Visitor Registration</strong>
+            <span>Researchers and guests outside UNILAG must register via the <strong>External Sign Up</strong> tab with their institution and purpose. External accounts are managed on a separate library registry.</span>
+          </div>
+          <div class="auth-perk">
+            <strong>Security, Human Verification &amp; Audit Trail</strong>
+            <span>Protected by single-use HMAC human verification, honeypot &amp; timing bot defense, rate limiting, PBKDF2-SHA256 hashing, IP activity logging, and email alerts from <code>library@unilag.edu.ng</code>.</span>
           </div>
         </div>
       </div>
@@ -116,6 +126,7 @@
           <div class="profile-meta" id="profileMeta"></div>
           <div class="profile-actions">
             <a href="ogbon.html" class="pa-primary">Open &#7884;gb&#7885;&#769;n AI</a>
+            <a href="databases.html" class="pa-primary" style="background:#8a6209">Subscribed Databases</a>
             <a href="index.html" class="pa-ghost">Library Home</a>
             <button type="button" class="pa-ghost" id="logoutBtn">Sign Out</button>
           </div>
@@ -125,11 +136,12 @@
         <div id="guestAuthWrap">
           <div class="auth-tabs">
             <button type="button" class="auth-tab active" data-tab="login">Sign In</button>
-            <button type="button" class="auth-tab" data-tab="signup">Create Account</button>
-            <button type="button" class="auth-tab" data-tab="verify">Verify Email</button>
+            <button type="button" class="auth-tab" data-tab="unilag">UNILAG Sign Up</button>
+            <button type="button" class="auth-tab" data-tab="external">External Sign Up</button>
+            <button type="button" class="auth-tab" data-tab="verify">Verify OTP</button>
           </div>
 
-          <!-- SIGN IN FORM -->
+          <!-- 1. SIGN IN FORM -->
           <form class="auth-form active" id="loginForm" autocomplete="on">
             <div class="af-field">
               <label for="liEmail">Email Address</label>
@@ -149,32 +161,32 @@
                 <button type="button" class="af-refresh" id="liChalRefresh">New Challenge</button>
               </div>
               <div class="af-field" style="margin:0">
-                <label for="liChalAns">Confirm you are human (enter answer)</label>
-                <input id="liChalAns" type="text" required placeholder="Type the numeric answer" autocomplete="off">
+                <label for="liChalAns">Confirm you are human (enter numeric answer)</label>
+                <input id="liChalAns" type="text" required placeholder="Type answer" autocomplete="off">
               </div>
             </div>
-            <button type="submit" class="af-btn" id="liBtn">Sign In to Library Portal</button>
+            <button type="submit" class="af-btn" id="liBtn">Sign In</button>
           </form>
 
-          <!-- SIGN UP FORM -->
-          <form class="auth-form" id="signupForm" autocomplete="on">
+          <!-- 2. UNILAG STUDENT / STAFF SIGN UP FORM -->
+          <form class="auth-form" id="unilagSignupForm" autocomplete="on">
+            <div class="af-head-tag unilag">Official UNILAG Community Registry &bull; Requires @unilag.edu.ng or @live.unilag.edu.ng + Matric/Staff ID</div>
             <div class="af-field">
               <label for="suName">Full Name</label>
               <input id="suName" type="text" required placeholder="e.g. Adebayo Lawal">
             </div>
             <div class="af-field">
-              <label for="suEmail">School or Personal Email</label>
+              <label for="suEmail">UNILAG School Email</label>
               <input id="suEmail" type="email" required placeholder="student@live.unilag.edu.ng">
-              <span id="emailTypeBadge" class="af-badge" style="display:none"></span>
             </div>
             <div class="af-row">
               <div class="af-field">
                 <label for="suMatric">Matric No. / Staff ID</label>
-                <input id="suMatric" type="text" placeholder="e.g. 210401055">
+                <input id="suMatric" type="text" required placeholder="e.g. 210401055">
               </div>
               <div class="af-field">
-                <label for="suFaculty">Faculty / Department</label>
-                <select id="suFaculty">
+                <label for="suFaculty">Faculty (19)</label>
+                <select id="suFaculty" required>
                   <option value="">Select Faculty</option>
                   <option>Architecture</option>
                   <option>Arts</option>
@@ -212,19 +224,61 @@
                 <button type="button" class="af-refresh" id="suChalRefresh">New Challenge</button>
               </div>
               <div class="af-field" style="margin:0">
-                <label for="suChalAns">Confirm you are human (enter answer)</label>
-                <input id="suChalAns" type="text" required placeholder="Type the numeric answer" autocomplete="off">
+                <label for="suChalAns">Confirm you are human (enter numeric answer)</label>
+                <input id="suChalAns" type="text" required placeholder="Type answer" autocomplete="off">
               </div>
             </div>
-            <button type="submit" class="af-btn" id="suBtn">Create Account &amp; Send Verification Code</button>
+            <button type="submit" class="af-btn" id="suBtn">Create UNILAG Account</button>
           </form>
 
-          <!-- VERIFY EMAIL FORM -->
+          <!-- 3. SEPARATE EXTERNAL / VISITOR SIGN UP FORM -->
+          <form class="auth-form" id="extSignupForm" autocomplete="on">
+            <div class="af-head-tag ext">External / Non-UNILAG Registry &bull; For visitors &amp; researchers outside the University of Lagos</div>
+            <div class="af-field">
+              <label for="exName">Full Name</label>
+              <input id="exName" type="text" required placeholder="Your full name">
+            </div>
+            <div class="af-field">
+              <label for="exEmail">Email Address (Non-UNILAG)</label>
+              <input id="exEmail" type="email" required placeholder="you@gmail.com or institution email">
+            </div>
+            <div class="af-row">
+              <div class="af-field">
+                <label for="exInst">Institution / Organization</label>
+                <input id="exInst" type="text" required placeholder="e.g. Research Institute / Visitor">
+              </div>
+              <div class="af-field">
+                <label for="exPurpose">Purpose of Access</label>
+                <input id="exPurpose" type="text" required placeholder="e.g. Literature research">
+              </div>
+            </div>
+            <div class="af-field">
+              <label for="exPass">Password (min 8 chars, upper, lower &amp; number)</label>
+              <input id="exPass" type="password" required minlength="8" placeholder="Create a strong password" autocomplete="new-password">
+            </div>
+            <div class="af-hp" aria-hidden="true">
+              <label for="exHp">Website</label>
+              <input id="exHp" type="text" tabindex="-1" autocomplete="off">
+            </div>
+            <div class="af-human">
+              <div class="af-human-top">
+                <img id="exChalImg" alt="Human verification challenge">
+                <button type="button" class="af-refresh" id="exChalRefresh">New Challenge</button>
+              </div>
+              <div class="af-field" style="margin:0">
+                <label for="exChalAns">Confirm you are human (enter numeric answer)</label>
+                <input id="exChalAns" type="text" required placeholder="Type answer" autocomplete="off">
+              </div>
+            </div>
+            <button type="submit" class="af-btn" id="exBtn" style="background:#8a6209">Create External Patron Account</button>
+          </form>
+
+          <!-- 4. VERIFY EMAIL OTP FORM -->
           <form class="auth-form" id="verifyForm">
             <p style="font-size:13px;color:#4a3f37;margin:0;line-height:1.5;">Enter the 6-digit verification code sent from <strong>library@unilag.edu.ng</strong> to activate your account.</p>
             <div class="af-field">
               <label for="vfEmail">Registered Email</label>
-              <input id="vfEmail" type="email" required placeholder="you@live.unilag.edu.ng">
+              <input id="vfEmail" type="email" required placeholder="you@example.com">
             </div>
             <div class="af-field">
               <label for="vfCode">6-Digit Code</label>
@@ -246,9 +300,20 @@ document.addEventListener('DOMContentLoaded', function () {
   var guestWrap = document.getElementById('guestAuthWrap');
   var profileBox = document.getElementById('profileBox');
   var profileMeta = document.getElementById('profileMeta');
+  var gateBanner = document.getElementById('gateBanner');
 
-  var liToken = '';
-  var suToken = '';
+  // Parse safe local ?next= redirect target
+  var params = new URLSearchParams(window.location.search);
+  var rawNext = (params.get('next') || '').trim();
+  var safeNext = '';
+  if (rawNext && !/^https?:/i.test(rawNext) && !rawNext.startsWith('//') && /^[\/a-zA-Z0-9_\-]+\.html$/.test(rawNext)) {
+    safeNext = rawNext;
+    var label = rawNext.indexOf('databases') !== -1 ? 'Subscribed E-Databases' : (rawNext.indexOf('ogbon') !== -1 ? 'Ogbon AI Assistant' : 'that protected page');
+    gateBanner.textContent = 'Sign in required: Please sign in (or register) to continue to ' + label + '.';
+    gateBanner.classList.add('show');
+  }
+
+  var tokens = { login: '', unilag: '', external: '' };
 
   function showMsg(text, kind) {
     noticeEl.textContent = text;
@@ -265,7 +330,8 @@ document.addEventListener('DOMContentLoaded', function () {
       b.classList.toggle('active', b.getAttribute('data-tab') === tab);
     });
     document.getElementById('loginForm').classList.toggle('active', tab === 'login');
-    document.getElementById('signupForm').classList.toggle('active', tab === 'signup');
+    document.getElementById('unilagSignupForm').classList.toggle('active', tab === 'unilag');
+    document.getElementById('extSignupForm').classList.toggle('active', tab === 'external');
     document.getElementById('verifyForm').classList.toggle('active', tab === 'verify');
   }
 
@@ -277,42 +343,18 @@ document.addEventListener('DOMContentLoaded', function () {
     fetch('/api/auth/challenge')
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        if (which === 'login') {
-          liToken = d.challenge_token || '';
-          document.getElementById('liChalImg').src = d.svg_data_uri || '';
-          document.getElementById('liChalAns').value = '';
-        } else {
-          suToken = d.challenge_token || '';
-          document.getElementById('suChalImg').src = d.svg_data_uri || '';
-          document.getElementById('suChalAns').value = '';
-        }
+        tokens[which] = d.challenge_token || '';
+        var imgId = which === 'login' ? 'liChalImg' : (which === 'unilag' ? 'suChalImg' : 'exChalImg');
+        var ansId = which === 'login' ? 'liChalAns' : (which === 'unilag' ? 'suChalAns' : 'exChalAns');
+        document.getElementById(imgId).src = d.svg_data_uri || '';
+        document.getElementById(ansId).value = '';
       })
       .catch(function () {});
   }
 
   document.getElementById('liChalRefresh').addEventListener('click', function () { loadChallenge('login'); });
-  document.getElementById('suChalRefresh').addEventListener('click', function () { loadChallenge('signup'); });
-
-  // Live UNILAG vs External email badge
-  var suEmailEl = document.getElementById('suEmail');
-  var suMatricEl = document.getElementById('suMatric');
-  var badgeEl = document.getElementById('emailTypeBadge');
-  suEmailEl.addEventListener('input', function () {
-    var v = suEmailEl.value.trim().toLowerCase();
-    if (!v.includes('@')) { badgeEl.style.display = 'none'; return; }
-    var dom = v.split('@')[1] || '';
-    var isUnilag = dom === 'unilag.edu.ng' || dom === 'live.unilag.edu.ng' || dom === 'students.unilag.edu.ng' || dom.endsWith('.unilag.edu.ng');
-    badgeEl.style.display = 'inline-block';
-    if (isUnilag) {
-      badgeEl.className = 'af-badge unilag';
-      badgeEl.textContent = 'UNILAG Institutional Email (Matric/Staff ID required)';
-      suMatricEl.required = true;
-    } else {
-      badgeEl.className = 'af-badge ext';
-      badgeEl.textContent = 'Non-UNILAG Email (Registered on External Patron List)';
-      suMatricEl.required = false;
-    }
-  });
+  document.getElementById('suChalRefresh').addEventListener('click', function () { loadChallenge('unilag'); });
+  document.getElementById('exChalRefresh').addEventListener('click', function () { loadChallenge('external'); });
 
   function renderProfile(user) {
     guestWrap.style.display = 'none';
@@ -320,7 +362,7 @@ document.addEventListener('DOMContentLoaded', function () {
     profileMeta.innerHTML =
       '<strong>Name:</strong> ' + user.full_name + '<br>' +
       '<strong>Email:</strong> ' + user.email + '<br>' +
-      '<strong>Registry:</strong> ' + (user.account_type === 'UNILAG' ? 'Official UNILAG Community' : 'External / Guest Registry') + '<br>' +
+      '<strong>Registry:</strong> ' + (user.account_type === 'UNILAG' ? 'Official UNILAG Community' : 'External / Visitor Registry') + '<br>' +
       (user.matric_number ? '<strong>Matric / Staff ID:</strong> ' + user.matric_number + '<br>' : '') +
       (user.faculty ? '<strong>Faculty:</strong> ' + user.faculty : '');
   }
@@ -337,7 +379,7 @@ document.addEventListener('DOMContentLoaded', function () {
         body: JSON.stringify({
           email: document.getElementById('liEmail').value,
           password: document.getElementById('liPass').value,
-          challenge_token: liToken,
+          challenge_token: tokens.login,
           challenge_answer: document.getElementById('liChalAns').value,
           website_hp: document.getElementById('liHp').value
         })
@@ -351,6 +393,11 @@ document.addEventListener('DOMContentLoaded', function () {
         showMsg(data.error || 'Sign in failed.', 'err');
         loadChallenge('login');
       } else {
+        if (safeNext) {
+          showMsg('Signed in! Redirecting...', 'ok');
+          window.location.href = safeNext;
+          return;
+        }
         showMsg('Welcome back, ' + data.user.full_name + '!', 'ok');
         renderProfile(data.user);
       }
@@ -362,7 +409,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   });
 
-  document.getElementById('signupForm').addEventListener('submit', async function (e) {
+  document.getElementById('unilagSignupForm').addEventListener('submit', async function (e) {
     e.preventDefault();
     clearMsg();
     var btn = document.getElementById('suBtn');
@@ -372,12 +419,13 @@ document.addEventListener('DOMContentLoaded', function () {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          signup_type: 'unilag',
           full_name: document.getElementById('suName').value,
-          email: suEmailEl.value,
-          matric_number: suMatricEl.value,
+          email: document.getElementById('suEmail').value,
+          matric_number: document.getElementById('suMatric').value,
           faculty: document.getElementById('suFaculty').value,
           password: document.getElementById('suPass').value,
-          challenge_token: suToken,
+          challenge_token: tokens.unilag,
           challenge_answer: document.getElementById('suChalAns').value,
           website_hp: document.getElementById('suHp').value
         })
@@ -385,15 +433,53 @@ document.addEventListener('DOMContentLoaded', function () {
       var data = await res.json();
       if (!res.ok || data.error) {
         showMsg(data.error || 'Registration failed.', 'err');
-        loadChallenge('signup');
+        loadChallenge('unilag');
       } else {
-        document.getElementById('vfEmail').value = data.email || suEmailEl.value;
+        document.getElementById('vfEmail').value = data.email || document.getElementById('suEmail').value;
         switchTab('verify');
-        showMsg(data.message || 'Check your email for your 6-digit verification code.', 'ok');
+        showMsg(data.message || 'Verification code sent.', 'ok');
       }
     } catch (ex) {
       showMsg('Network error: ' + ex.message, 'err');
-      loadChallenge('signup');
+      loadChallenge('unilag');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById('extSignupForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    clearMsg();
+    var btn = document.getElementById('exBtn');
+    btn.disabled = true;
+    try {
+      var res = await fetch('/api/auth/signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          signup_type: 'external',
+          full_name: document.getElementById('exName').value,
+          email: document.getElementById('exEmail').value,
+          institution: document.getElementById('exInst').value,
+          purpose: document.getElementById('exPurpose').value,
+          password: document.getElementById('exPass').value,
+          challenge_token: tokens.external,
+          challenge_answer: document.getElementById('exChalAns').value,
+          website_hp: document.getElementById('exHp').value
+        })
+      });
+      var data = await res.json();
+      if (!res.ok || data.error) {
+        showMsg(data.error || 'External registration failed.', 'err');
+        loadChallenge('external');
+      } else {
+        document.getElementById('vfEmail').value = data.email || document.getElementById('exEmail').value;
+        switchTab('verify');
+        showMsg(data.message || 'Verification code sent.', 'ok');
+      }
+    } catch (ex) {
+      showMsg('Network error: ' + ex.message, 'err');
+      loadChallenge('external');
     } finally {
       btn.disabled = false;
     }
@@ -450,7 +536,8 @@ document.addEventListener('DOMContentLoaded', function () {
     profileBox.classList.remove('active');
     guestWrap.style.display = 'block';
     loadChallenge('login');
-    loadChallenge('signup');
+    loadChallenge('unilag');
+    loadChallenge('external');
     showMsg('You have been signed out securely.', 'ok');
   });
 
@@ -458,15 +545,21 @@ document.addEventListener('DOMContentLoaded', function () {
     .then(function (r) { return r.json(); })
     .then(function (d) {
       if (d && d.authenticated && d.user) {
+        if (safeNext) {
+          window.location.href = safeNext;
+          return;
+        }
         renderProfile(d.user);
       } else {
         loadChallenge('login');
-        loadChallenge('signup');
+        loadChallenge('unilag');
+        loadChallenge('external');
       }
     })
     .catch(function () {
       loadChallenge('login');
-      loadChallenge('signup');
+      loadChallenge('unilag');
+      loadChallenge('external');
     });
 });
 </script>

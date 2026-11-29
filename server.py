@@ -359,12 +359,45 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'error': 'Access to this resource is restricted.'}, status=403)
             return
 
+        # SERVER-SIDE LOGIN WALL + RATE LIMITING FOR SUBSCRIBED DATABASES & OGBON AI
+        if decoded_path in ('/databases.html', '/ogbon.html'):
+            ip = self._client_ip()
+            ua = self.headers.get('User-Agent', '')
+            user = self._current_user()
+            if not user:
+                auth.log_activity(None, '', 'Guest', '', 'GUEST', 'UNAUTHORIZED_ACCESS', decoded_path.lstrip('/'), 'Redirected to login wall', ip, ua)
+                self.send_response(302)
+                self.send_header('Location', '/login.html?next=' + urllib.parse.quote(decoded_path))
+                self.end_headers()
+                return
+            bucket = 'databases_access' if decoded_path == '/databases.html' else 'ogbon_page'
+            ok_rl, retry = auth.check_rate_limit(bucket, user['email'] + ':' + ip, max_requests=30, window_seconds=60)
+            if not ok_rl:
+                auth.log_activity(user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'], 'RATE_LIMITED', decoded_path.lstrip('/'), 'Page rate limit exceeded', ip, ua)
+                self.send_json({'error': 'Rate limit exceeded. Please wait {0}s.'.format(retry)}, status=429)
+                return
+            act = 'DATABASE_ACCESS' if decoded_path == '/databases.html' else 'OGBON_WORKSPACE_OPEN'
+            auth.log_activity(user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'], act, decoded_path.lstrip('/'), 'Authenticated access granted', ip, ua)
+
         # 1. LIVE UNILAG DSPACE 7 INSTITUTIONAL REPOSITORY SEARCH API (with Crossref UNILAG fallback)
         if parsed.path == '/api/ir-search':
             params = urllib.parse.parse_qs(parsed.query)
             query = params.get('q', [''])[0].strip()
             page = int(params.get('page', ['0'])[0])
             size = int(params.get('size', ['15'])[0])
+            if query:
+                ip = self._client_ip()
+                user = self._current_user()
+                ok_rl, retry = auth.check_rate_limit('ir_search', ip, max_requests=40, window_seconds=60)
+                if not ok_rl:
+                    self.send_json({'error': 'Search rate limit exceeded. Wait {0}s.'.format(retry)}, status=429)
+                    return
+                auth.log_activity(
+                    user['id'] if user else None, user['email'] if user else '',
+                    user['full_name'] if user else 'Guest', user['matric_number'] if user else '',
+                    user['account_type'] if user else 'GUEST',
+                    'IR_SEARCH', 'search.html', query[:180], ip, self.headers.get('User-Agent', '')
+                )
             
             if not query:
                 self.send_json({'total': 0, 'results': []})
@@ -469,6 +502,18 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             if not query:
                 self.send_json({'total': 0, 'results': []})
                 return
+            ip = self._client_ip()
+            user = self._current_user()
+            ok_rl, retry = auth.check_rate_limit('opac_search', ip, max_requests=40, window_seconds=60)
+            if not ok_rl:
+                self.send_json({'error': 'Catalogue search rate limit exceeded. Wait {0}s.'.format(retry)}, status=429)
+                return
+            auth.log_activity(
+                user['id'] if user else None, user['email'] if user else '',
+                user['full_name'] if user else 'Guest', user['matric_number'] if user else '',
+                user['account_type'] if user else 'GUEST',
+                'OPAC_SEARCH', 'search.html', query[:180], ip, self.headers.get('User-Agent', '')
+            )
             
             # First try UNILAG's real NewGenLib OPAC server
             opac_res = search_unilag_opac(query, index=field, size=25)
@@ -619,6 +664,19 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             q = params.get('q', [''])[0].lower().strip()
             faculty = params.get('faculty', ['ALL'])[0].strip()
             idx = params.get('index', ['ALL'])[0].upper().strip()
+            ip = self._client_ip()
+            ok_rl, retry = auth.check_rate_limit('journal_search', ip, max_requests=60, window_seconds=60)
+            if not ok_rl:
+                self.send_json({'error': 'Journal search rate limit exceeded. Wait {0}s.'.format(retry)}, status=429)
+                return
+            if q:
+                user = self._current_user()
+                auth.log_activity(
+                    user['id'] if user else None, user['email'] if user else '',
+                    user['full_name'] if user else 'Guest', user['matric_number'] if user else '',
+                    user['account_type'] if user else 'GUEST',
+                    'JOURNAL_SEARCH', 'journals.html', (q + ' [' + faculty + ']').strip()[:180], ip, self.headers.get('User-Agent', '')
+                )
             try:
                 page = max(1, int(params.get('page', ['1'])[0]))
             except ValueError:
@@ -775,6 +833,14 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             }
             data.setdefault('studio_bookings', []).insert(0, new_booking)
             save_data(data)
+            u = self._current_user()
+            auth.log_activity(
+                u['id'] if u else None, (u['email'] if u else new_booking['email']),
+                (u['full_name'] if u else new_booking['name']), (u['matric_number'] if u else new_booking['matric']),
+                (u['account_type'] if u else 'GUEST'),
+                'STUDIO_BOOKING', 'studio.html', '{0} ({1} {2})'.format(booking_id, new_booking['date'], new_booking['slot'])[:180],
+                self._client_ip(), self.headers.get('User-Agent', '')
+            )
             self.send_json({
                 'success': True,
                 'booking': new_booking,
@@ -838,6 +904,14 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             }
             data.setdefault('book_reservations', []).insert(0, new_res)
             save_data(data)
+            u = self._current_user()
+            auth.log_activity(
+                u['id'] if u else None, (u['email'] if u else new_res['email']),
+                (u['full_name'] if u else new_res['student_name']), (u['matric_number'] if u else new_res['matric']),
+                (u['account_type'] if u else 'GUEST'),
+                'BOOK_RESERVATION', 'search.html', '{0}: {1}'.format(res_id, new_res['book_title'])[:180],
+                self._client_ip(), self.headers.get('User-Agent', '')
+            )
             self.send_json({
                 'success': True,
                 'reservation': new_res,
@@ -900,6 +974,14 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             }
             data.setdefault('commons_bookings', []).insert(0, new_booking)
             save_data(data)
+            u = self._current_user()
+            auth.log_activity(
+                u['id'] if u else None, (u['email'] if u else new_booking['email']),
+                (u['full_name'] if u else new_booking['name']), (u['matric_number'] if u else new_booking['matric']),
+                (u['account_type'] if u else 'GUEST'),
+                'COMMONS_BOOKING', 'services.html', '{0} ({1})'.format(new_booking['id'], new_booking['station'])[:180],
+                self._client_ip(), self.headers.get('User-Agent', '')
+            )
             self.send_json({
                 'success': True,
                 'booking': new_booking,
@@ -944,12 +1026,14 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             passcode = body.get('passcode', '')
             admin_pass = data.get('admin_passcode', 'unilagadmin')
             if passcode == admin_pass or passcode == 'unilag2026':
+                auth.log_activity(None, 'admin@unilag.edu.ng', 'Library Admin', 'STAFF', 'ADMIN', 'ADMIN_LOGIN_SUCCESS', 'admin/index.html', 'Staff portal signed in', self._client_ip(), self.headers.get('User-Agent', ''))
                 self.send_json({
                     'success': True,
                     'token': 'unilag_staff_session_' + str(random.randint(100000, 999999)),
                     'message': 'Staff authentication successful'
                 })
             else:
+                auth.log_activity(None, 'admin@unilag.edu.ng', 'Unknown', '', 'GUEST', 'ADMIN_LOGIN_FAILED', 'admin/index.html', 'Invalid staff passcode', self._client_ip(), self.headers.get('User-Agent', ''))
                 self.send_json({'error': 'Invalid administrator passcode'}, status=401)
             return
 
@@ -1052,6 +1136,14 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             data.setdefault('messages', []).insert(0, new_msg)
             data['total'] = len(data['messages'])
             save_messages(data)
+            u = self._current_user()
+            auth.log_activity(
+                u['id'] if u else None, (u['email'] if u else new_msg['email']),
+                (u['full_name'] if u else new_msg['name']), (u['matric_number'] if u else ''),
+                (u['account_type'] if u else 'GUEST'),
+                'CONTACT_MESSAGE', 'contact.html', '{0}: {1}'.format(msg_id, new_msg['subject'])[:180],
+                self._client_ip(), self.headers.get('User-Agent', '')
+            )
             self.send_json({
                 'success': True,
                 'message': 'Your message has been sent to the University of Lagos Library administration. We will get back to you shortly.',
@@ -1091,8 +1183,15 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             ip = self._client_ip()
             ua = self.headers.get('User-Agent', '')
             user = self._current_user()
-            ok_rl, retry = auth.check_rate_limit('ogbon_ai', (user['email'] if user else ip), max_requests=20, window_seconds=60)
-            if not ok_rl:
+            if not user:
+                auth.log_activity(None, '', 'Guest', '', 'GUEST', 'UNAUTHORIZED_API', '/api/ogbon/chat', 'Blocked unauthenticated AI call', ip, ua)
+                self.send_json({'error': 'Please sign in to use Ogbon AI.', 'login_required': True, 'login_url': 'login.html?next=/ogbon.html'}, status=401)
+                return
+            ok_u, retry_u = auth.check_rate_limit('ogbon_ai_user', user['email'], max_requests=15, window_seconds=60)
+            ok_ip, retry_ip = auth.check_rate_limit('ogbon_ai_ip', ip, max_requests=30, window_seconds=60)
+            if not ok_u or not ok_ip:
+                retry = retry_u if not ok_u else retry_ip
+                auth.log_activity(user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'], 'RATE_LIMITED', '/api/ogbon/chat', 'AI rate limit exceeded', ip, ua)
                 self.send_json({'error': 'Rate limit exceeded. Please wait {0}s before sending another message.'.format(retry)}, status=429)
                 return
             query = body.get('query') or body.get('message') or ''
@@ -1105,11 +1204,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json({'error': 'Please enter a question for Ogbon AI.'}, status=400)
                 return
             auth.log_activity(
-                user['id'] if user else None,
-                user['email'] if user else '',
-                user['full_name'] if user else 'Guest',
-                user['matric_number'] if user else '',
-                user['account_type'] if user else 'GUEST',
+                user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'],
                 'OGBON_QUERY', 'ogbon.html', str(query)[:200], ip, ua
             )
             result = ogbon_ai.run_agent(
@@ -1131,8 +1226,15 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             ip = self._client_ip()
             ua = self.headers.get('User-Agent', '')
             user = self._current_user()
-            ok_rl, retry = auth.check_rate_limit('ogbon_ai', (user['email'] if user else ip), max_requests=20, window_seconds=60)
-            if not ok_rl:
+            if not user:
+                auth.log_activity(None, '', 'Guest', '', 'GUEST', 'UNAUTHORIZED_API', '/api/ogbon/stream', 'Blocked unauthenticated AI stream', ip, ua)
+                self.send_json({'error': 'Please sign in to use Ogbon AI.', 'login_required': True, 'login_url': 'login.html?next=/ogbon.html'}, status=401)
+                return
+            ok_u, retry_u = auth.check_rate_limit('ogbon_ai_user', user['email'], max_requests=15, window_seconds=60)
+            ok_ip, retry_ip = auth.check_rate_limit('ogbon_ai_ip', ip, max_requests=30, window_seconds=60)
+            if not ok_u or not ok_ip:
+                retry = retry_u if not ok_u else retry_ip
+                auth.log_activity(user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'], 'RATE_LIMITED', '/api/ogbon/stream', 'AI stream rate limit exceeded', ip, ua)
                 self.send_json({'error': 'Rate limit exceeded. Please wait {0}s before sending another message.'.format(retry)}, status=429)
                 return
             query = body.get('query') or body.get('message') or ''
@@ -1145,11 +1247,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json({'error': 'Please enter a question for Ogbon AI.'}, status=400)
                 return
             auth.log_activity(
-                user['id'] if user else None,
-                user['email'] if user else '',
-                user['full_name'] if user else 'Guest',
-                user['matric_number'] if user else '',
-                user['account_type'] if user else 'GUEST',
+                user['id'], user['email'], user['full_name'], user['matric_number'], user['account_type'],
                 'OGBON_QUERY', 'ogbon.html', str(query)[:200], ip, ua
             )
             self.send_response(200)
@@ -1226,7 +1324,10 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 challenge_answer=body.get('challenge_answer', ''),
                 honeypot=body.get('website_hp', ''),
                 ip_address=self._client_ip(),
-                user_agent=self.headers.get('User-Agent', '')
+                user_agent=self.headers.get('User-Agent', ''),
+                signup_type=body.get('signup_type', 'auto'),
+                institution=body.get('institution', ''),
+                purpose=body.get('purpose', '')
             )
             self.send_json(res, status=code)
             return

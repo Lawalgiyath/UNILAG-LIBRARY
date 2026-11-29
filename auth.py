@@ -112,6 +112,8 @@ def init_db():
                     email TEXT NOT NULL UNIQUE,
                     matric_number TEXT DEFAULT '',
                     faculty TEXT DEFAULT '',
+                    institution TEXT DEFAULT '',
+                    purpose TEXT DEFAULT '',
                     account_type TEXT NOT NULL DEFAULT 'EXTERNAL',
                     password_hash TEXT NOT NULL,
                     password_salt TEXT NOT NULL,
@@ -167,6 +169,12 @@ def init_db():
                 CREATE INDEX IF NOT EXISTS idx_users_type ON users(account_type);
                 CREATE INDEX IF NOT EXISTS idx_saved_chats_user ON saved_chats(user_id, updated_at DESC);
             """)
+            # Safe schema migration for existing DBs
+            cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+            if 'institution' not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN institution TEXT DEFAULT ''")
+            if 'purpose' not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN purpose TEXT DEFAULT ''")
             conn.commit()
         finally:
             conn.close()
@@ -442,9 +450,11 @@ def log_activity(user_id, user_email, user_name, matric_number, account_type,
 # ---------------------------------------------------------------------------
 
 def signup_user(full_name, email_addr, matric_number, faculty, password,
-                challenge_token, challenge_answer, honeypot='', ip_address='', user_agent=''):
+                challenge_token, challenge_answer, honeypot='', ip_address='', user_agent='',
+                signup_type='auto', institution='', purpose=''):
     ok_rl, retry = check_rate_limit('auth_signup', ip_address, max_requests=6, window_seconds=300)
     if not ok_rl:
+        log_activity(None, email_addr, full_name, matric_number, 'GUEST', 'RATE_LIMITED', 'login.html', 'Signup rate limit hit', ip_address, user_agent)
         return {'error': 'Too many sign-up attempts. Please try again in {0} seconds.'.format(retry)}, 429
 
     ok_human, msg_human = verify_human_challenge(challenge_token, challenge_answer, honeypot, ip_address, user_agent)
@@ -455,6 +465,9 @@ def signup_user(full_name, email_addr, matric_number, faculty, password,
     em = str(email_addr or '').strip().lower()
     matric = str(matric_number or '').strip().upper()
     fac = str(faculty or '').strip()
+    inst = re.sub(r'\s+', ' ', str(institution or '').strip())[:120]
+    purp = re.sub(r'\s+', ' ', str(purpose or '').strip())[:200]
+    stype = str(signup_type or 'auto').strip().lower()
 
     if len(name) < 2 or len(name) > 100:
         return {'error': 'Please enter your full name (2-100 characters).'}, 400
@@ -466,13 +479,21 @@ def signup_user(full_name, email_addr, matric_number, faculty, password,
         return {'error': pw_err}, 400
 
     unilag = is_unilag_email(em)
+    if stype == 'unilag' and not unilag:
+        return {'error': 'Please use an official UNILAG email (@unilag.edu.ng or @live.unilag.edu.ng) here, or switch to the External / Visitor Sign Up tab.'}, 400
+    if stype == 'external' and unilag:
+        return {'error': 'You entered a UNILAG institutional email. Please register on the UNILAG Student / Staff Sign Up tab.'}, 400
+
     account_type = 'UNILAG' if unilag else 'EXTERNAL'
     if unilag:
         if not matric or not MATRIC_RE.match(matric):
             return {'error': 'UNILAG students and staff must provide a valid Matric Number or Staff ID.'}, 400
+        inst = 'University of Lagos'
     else:
         if matric and not MATRIC_RE.match(matric):
             return {'error': 'ID / reference format contains invalid characters.'}, 400
+        if not inst:
+            inst = 'External / Independent Patron'
 
     pw_hash, salt_hex = _hash_password(password)
     verify_code = '{0:06d}'.format(random.randint(100000, 999999))
@@ -487,10 +508,11 @@ def signup_user(full_name, email_addr, matric_number, faculty, password,
                 return {'error': 'An account with this email already exists. Please sign in.'}, 409
             cur = conn.execute(
                 """INSERT INTO users
-                   (full_name, email, matric_number, faculty, account_type, password_hash, password_salt,
-                    is_verified, verify_code_hash, verify_expires_at, status, created_at, last_ip)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'ACTIVE', ?, ?)""",
-                (name, em, matric, fac, account_type, pw_hash, salt_hex, verify_hash, verify_exp, _now_iso(), ip_address)
+                   (full_name, email, matric_number, faculty, institution, purpose, account_type,
+                    password_hash, password_salt, is_verified, verify_code_hash, verify_expires_at,
+                    status, created_at, last_ip)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'ACTIVE', ?, ?)""",
+                (name, em, matric, fac, inst, purp, account_type, pw_hash, salt_hex, verify_hash, verify_exp, _now_iso(), ip_address)
             )
             uid = cur.lastrowid
             conn.commit()
@@ -498,8 +520,10 @@ def signup_user(full_name, email_addr, matric_number, faculty, password,
             conn.close()
 
     log_activity(
-        uid, em, name, matric, account_type, 'SIGNUP', 'login.html',
-        'New {0} account created ({1})'.format(account_type, fac or 'Unspecified Faculty'),
+        uid, em, name, matric, account_type,
+        'SIGNUP_UNILAG' if unilag else 'SIGNUP_EXTERNAL',
+        'login.html',
+        'New {0} account ({1})'.format(account_type, fac if unilag else inst),
         ip_address, user_agent
     )
 
@@ -840,8 +864,8 @@ def get_admin_monitor_data():
         conn = _get_conn()
         try:
             user_rows = conn.execute(
-                """SELECT u.id, u.full_name, u.email, u.matric_number, u.faculty, u.account_type,
-                          u.is_verified, u.status, u.failed_attempts, u.locked_until,
+                """SELECT u.id, u.full_name, u.email, u.matric_number, u.faculty, u.institution, u.purpose,
+                          u.account_type, u.is_verified, u.status, u.failed_attempts, u.locked_until,
                           u.created_at, u.last_login_at, u.last_ip,
                           (SELECT COUNT(*) FROM activity_logs a WHERE a.user_id = u.id) AS activity_count
                    FROM users u ORDER BY u.id DESC LIMIT 500"""
@@ -857,6 +881,8 @@ def get_admin_monitor_data():
                     'email': r['email'],
                     'matric_number': r['matric_number'],
                     'faculty': r['faculty'],
+                    'institution': r['institution'] or '',
+                    'purpose': r['purpose'] or '',
                     'account_type': r['account_type'],
                     'is_verified': bool(r['is_verified']),
                     'status': r['status'],
