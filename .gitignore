@@ -21,3 +21,6 @@ data/unilag_auth.db
 data/*.db
 data/*.db-*
 
+# Confidential handover documents, credentials vault & invoices (NEVER commit to Git)
+handover_confidential/
+
