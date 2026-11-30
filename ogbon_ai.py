@@ -1832,10 +1832,12 @@ def analyze_security_threats(threats, blocked_ips, pending_approvals):
     """Advisory-only AI security triage for the Admin Portal Security Sentinel tab (executes ZERO actions)."""
     cfg = _load_llm_config()
     if not cfg.get('groq_key'):
-        return {'analysis': 'AI threat analysis requires an active Groq API key. Review the threat log manually below.'}
+        return {'analysis': 'AI threat analysis requires an active Groq API key. Review the threat log manually below.', 'analysis_html': '<p>AI threat analysis requires an active Groq API key. Review the threat log manually below.</p>'}
+    only_pending = [a for a in (pending_approvals or []) if a.get('status') == 'PENDING'][:20]
     summary_payload = {
-        'pending_approvals': (pending_approvals or [])[:15],
-        'active_bans': [b for b in (blocked_ips or []) if b.get('is_currently_banned')][:15],
+        'pending_approvals_only': only_pending,
+        'already_active_bans_count': sum(1 for b in (blocked_ips or []) if b.get('is_currently_banned')),
+        'active_bans_sample': [b.get('ip_address') for b in (blocked_ips or []) if b.get('is_currently_banned')][:15],
         'recent_security_events': [
             {
                 'time': t.get('created_at', '')[:19],
@@ -1849,10 +1851,16 @@ def analyze_security_threats(threats, blocked_ips, pending_approvals):
     }
     prompt = (
         'You are the UNILAG Library Security Sentinel Analyst (ADVISORY ONLY - you CANNOT execute bans, deletions, or shell commands).\n'
-        'Analyze the recent security telemetry JSON below and produce a concise, practical report for the Library Systems Administrator with:\n'
+        'IMPORTANT NETWORK CONTEXT:\n'
+        '- UNILAG campus IP range is 196.45.48.0/24 (shared campus Wi-Fi NAT - flag carefully before banning!).\n'
+        '- Common Nigerian mobile/ISP prefixes are 41.x, 102.x, 105.x, 154.x, 197.x (inspect carefully if only failed logins or rate limits).\n'
+        '- Foreign cloud/VPS IPs (e.g. 34.x, 45.x, 64.x, 185.x, 195.x) probing /.env, /.git/config, phpinfo.php, wp-config, SQLi, or AI prompt-injection are NEVER benign bots or campus NAT - always recommend Approve Ban.\n'
+        '- In your Pending Approvals table, ONLY list items from pending_approvals_only (never list already-approved items). If pending_approvals_only is empty, state "No pending approvals right now."\n\n'
+        'Analyze the telemetry JSON below and produce a concise report with:\n'
         '1. Overall Threat Level (LOW / ELEVATED / HIGH)\n'
-        '2. Key Attack Patterns Detected (e.g. prompt injection, SQLi/secret probes, brute force, bot bursts, or normal campus traffic)\n'
-        '3. Specific Recommendations on any Pending Approvals (clearly flag whether an IP looks like a shared campus NAT or a single malicious bot before recommending Approve vs Dismiss).\n'
+        '2. Key Attack Patterns Detected\n'
+        '3. Pending Approvals Recommendation Table (ONLY pending items)\n'
+        '4. Concrete Action Items for the Library Systems Administrator.\n'
         'Keep it concise, crisp, and actionable. No emojis and no em/en dashes (use hyphens or colons).\n\n'
         + json.dumps(summary_payload, ensure_ascii=False)[:7000]
     )

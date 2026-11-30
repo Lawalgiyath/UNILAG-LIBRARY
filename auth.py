@@ -1570,8 +1570,8 @@ def resolve_sentinel_approval(approval_id, decision, admin_ip=''):
 
     if dec == 'APPROVE':
         if atype == 'PROPOSE_IP_BAN':
-            ban_ip(target, 'Admin-approved ban: ' + reason, score=score, duration_seconds=7200, user_agent='AdminApproved')
-            return {'success': True, 'status': 'APPROVED', 'message': 'IP {0} has been banned for 2 hours.'.format(target)}, 200
+            ban_ip(target, 'Admin-approved 24h ban: ' + reason, score=score, duration_seconds=86400, user_agent='AdminApproved')
+            return {'success': True, 'status': 'APPROVED', 'message': 'IP {0} has been banned for 24 hours.'.format(target)}, 200
         elif atype == 'PROPOSE_ACCOUNT_SUSPEND':
             with DB_LOCK:
                 conn = _get_conn()
