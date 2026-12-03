@@ -647,7 +647,7 @@ def log_activity(user_id, user_email, user_name, matric_number, account_type,
 def signup_user(full_name, email_addr, matric_number, faculty, password,
                 challenge_token, challenge_answer, honeypot='', ip_address='', user_agent='',
                 signup_type='auto', institution='', purpose=''):
-    ok_rl, retry = check_rate_limit('auth_signup', ip_address, max_requests=6, window_seconds=300)
+    ok_rl, retry = check_rate_limit('auth_signup', ip_address, max_requests=12, window_seconds=300)
     if not ok_rl:
         log_activity(None, email_addr, full_name, matric_number, 'GUEST', 'RATE_LIMITED', 'login.html', 'Signup rate limit hit', ip_address, user_agent)
         return {'error': 'Too many sign-up attempts. Please try again in {0} seconds.'.format(retry)}, 429

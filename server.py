@@ -295,7 +295,9 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
     def _client_ip(self):
         xff = self.headers.get('X-Forwarded-For')
         if xff:
-            return xff.split(',')[0].strip()[:64]
+            # Always take the RIGHTMOST IP appended by our trusted local Apache reverse proxy
+            # so external attackers cannot spoof X-Forwarded-For: 127.0.0.1
+            return xff.split(',')[-1].strip()[:64]
         return (self.client_address[0] if self.client_address else 'unknown')[:64]
 
     def _is_https(self):
