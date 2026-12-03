@@ -1131,14 +1131,21 @@ def save_user_chat(user_id, chat_id, title, mode, messages):
     with DB_LOCK:
         conn = _get_conn()
         try:
-            conn.execute(
-                """INSERT INTO saved_chats (id, user_id, title, mode, messages_json, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(id) DO UPDATE SET title=excluded.title, mode=excluded.mode,
-                   messages_json=excluded.messages_json, updated_at=excluded.updated_at
-                   WHERE saved_chats.user_id = excluded.user_id""",
-                (cid, user_id, clean_title, str(mode or 'auto')[:20], raw_json, _now_iso())
+            now_s = _now_iso()
+            cur = conn.execute(
+                """UPDATE saved_chats SET title = ?, mode = ?, messages_json = ?, updated_at = ?
+                   WHERE id = ? AND user_id = ?""",
+                (clean_title, str(mode or 'auto')[:20], raw_json, now_s, cid, user_id)
             )
+            if cur.rowcount == 0:
+                existing = conn.execute('SELECT user_id FROM saved_chats WHERE id = ?', (cid,)).fetchone()
+                if existing and existing['user_id'] != user_id:
+                    cid = 'chat_' + os.urandom(6).hex()
+                conn.execute(
+                    """INSERT INTO saved_chats (id, user_id, title, mode, messages_json, updated_at)
+                       VALUES (?, ?, ?, ?, ?, ?)""",
+                    (cid, user_id, clean_title, str(mode or 'auto')[:20], raw_json, now_s)
+                )
             # Strict quota: keep at most 15 most recent saved chats per user
             conn.execute(
                 """DELETE FROM saved_chats WHERE user_id = ? AND id NOT IN (
