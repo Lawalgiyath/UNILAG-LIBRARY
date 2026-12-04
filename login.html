@@ -159,6 +159,26 @@
       border: 1px solid #FED7AA;
     }
 
+    .af-head-tag.info {
+      font-family: inherit;
+      font-size: 12.5px;
+      background: #FBF8F1;
+      color: #4a3f37;
+      border: 1px solid rgba(197, 155, 39, 0.45);
+      padding: 9px 11px;
+    }
+
+    .af-inline-link {
+      background: none;
+      border: none;
+      padding: 0;
+      font: inherit;
+      font-weight: 600;
+      color: #6C0000;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+
     .af-field label {
       display: block;
       font-family: "IBM Plex Mono", monospace;
@@ -468,6 +488,12 @@
 
             <!-- 1. SIGN IN FORM -->
             <form class="auth-form active" id="loginForm" autocomplete="on">
+              <div class="af-head-tag info">
+                First time on the new portal? Click
+                <button type="button" class="af-inline-link" data-jump-tab="unilag">UNILAG Sign Up</button>
+                (or <button type="button" class="af-inline-link" data-jump-tab="external">External Sign Up</button>)
+                first to activate your account.
+              </div>
               <div class="af-field">
                 <label for="liEmail">Email Address</label>
                 <input id="liEmail" type="email" required placeholder="name@live.unilag.edu.ng" autocomplete="email">
@@ -758,6 +784,21 @@
 
       Array.prototype.forEach.call(document.querySelectorAll('.auth-tab'), function (b) {
         b.addEventListener('click', function () { switchTab(b.getAttribute('data-tab')); });
+      });
+
+      Array.prototype.forEach.call(document.querySelectorAll('[data-jump-tab]'), function (btn) {
+        btn.addEventListener('click', function () {
+          var targetTab = btn.getAttribute('data-jump-tab');
+          var typedEmail = (document.getElementById('liEmail').value || '').trim();
+          if (typedEmail) {
+            if (targetTab === 'unilag' && !document.getElementById('suEmail').value) {
+              document.getElementById('suEmail').value = typedEmail;
+            } else if (targetTab === 'external' && !document.getElementById('exEmail').value) {
+              document.getElementById('exEmail').value = typedEmail;
+            }
+          }
+          switchTab(targetTab);
+        });
       });
 
       Array.prototype.forEach.call(document.querySelectorAll('.af-pw-toggle'), function (btn) {
