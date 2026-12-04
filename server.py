@@ -396,6 +396,56 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         except Exception:
             return False
 
+    def _is_restricted_path(self, decoded_path):
+        p = urllib.parse.unquote(decoded_path or '').lower()
+        return (
+            p.startswith('/downloads/faculty_journals')
+            or (p.startswith('/downloads/') and p.endswith(('.xls', '.xlsx')))
+            or p in ('/data', '/scripts', '/ogbon_sessions', '/handover_confidential', '/__pycache__', '/api', '/api/')
+            or p.startswith(('/data/', '/scripts/', '/ogbon_sessions/', '/handover_confidential/', '/__pycache__/'))
+            or (p.startswith('/api/') and p.endswith('.js'))
+            or 'ogbon_config' in p
+            or 'secrets.json' in p
+            or 'unilag_auth.db' in p
+            or '/ogbon_sessions' in p
+            or p.endswith(('.db', '.db-wal', '.db-shm', '.sqlite', '.env', '.py', '.pyc', '.log', '.sql', '.bak', '.sh', '.conf', '.key', '.pem'))
+            or '/.git' in p
+            or '/.' in p
+        )
+
+    def list_directory(self, path):
+        if getattr(self, 'command', 'GET') == 'HEAD':
+            self.send_response(403)
+            self.end_headers()
+        else:
+            self.send_json({'error': 'Directory listing is disabled.'}, status=403)
+        return None
+
+    def do_HEAD(self):
+        parsed = urllib.parse.urlparse(self.path)
+        decoded_path = urllib.parse.unquote(parsed.path).lower()
+        ip = self._client_ip()
+        ua = self.headers.get('User-Agent', '')
+
+        blocked, b_status, _ = auth.inspect_request_threat(decoded_path, parsed.query, '', ip, ua)
+        if blocked:
+            self.send_response(b_status)
+            self.end_headers()
+            return
+
+        if self._is_restricted_path(decoded_path):
+            self.send_response(403)
+            self.end_headers()
+            return
+
+        if decoded_path == '/databases.html' and not self._current_user():
+            self.send_response(302)
+            self.send_header('Location', '/login.html?next=' + urllib.parse.quote(decoded_path))
+            self.end_headers()
+            return
+
+        return super().do_HEAD()
+
     def do_OPTIONS(self):
         self.send_response(204)
         self.send_header('Access-Control-Allow-Origin', '*')
@@ -433,19 +483,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         # Restrict direct downloads of raw spreadsheets, secrets, databases, backend code, and repo metadata
-        if (
-            decoded_path.startswith('/downloads/faculty_journals')
-            or (decoded_path.startswith('/downloads/') and decoded_path.endswith(('.xls', '.xlsx')))
-            or decoded_path.startswith('/data/')
-            or decoded_path.startswith('/scripts/')
-            or 'ogbon_config' in decoded_path
-            or 'secrets.json' in decoded_path
-            or 'unilag_auth.db' in decoded_path
-            or '/ogbon_sessions' in decoded_path
-            or decoded_path.endswith(('.db', '.db-wal', '.db-shm', '.env', '.py', '.pyc', '.log', '.sql'))
-            or '/.git' in decoded_path
-            or '/.' in decoded_path
-        ):
+        if self._is_restricted_path(decoded_path):
             self.send_json({'error': 'Access to this resource is restricted.'}, status=403)
             return
 
@@ -951,20 +989,31 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             if not ok_rl:
                 self.send_json({'error': 'Too many booking submissions. Please wait {0}s.'.format(retry)}, status=429)
                 return
+            s_name = str(body.get('name', '') or '').strip()[:120]
+            s_matric = str(body.get('matric', '') or '').strip()[:60]
+            s_email = str(body.get('email', '') or '').strip()[:150]
+            s_date = str(body.get('date', '') or '').strip()[:30]
+            if len(s_name) < 2 or len(s_matric) < 4 or '@' not in s_email or '.' not in s_email or not s_date:
+                self.send_json({'error': 'Full name, matric/staff ID, valid email, and preferred date are required.'}, status=400)
+                return
+            try:
+                attendees_n = max(1, min(50, int(body.get('attendees', 1))))
+            except (ValueError, TypeError):
+                attendees_n = 1
             data = load_data()
             booking_id = f"STU-{random.randint(1000, 9999)}"
             new_booking = {
                 'id': booking_id,
-                'name': body.get('name', 'Anonymous Student'),
-                'matric': body.get('matric', ''),
-                'department': body.get('department', 'General'),
-                'email': body.get('email', ''),
-                'phone': body.get('phone', ''),
-                'date': body.get('date', datetime.date.today().isoformat()),
-                'slot': body.get('slot', '10:00 AM – 12:00 PM'),
-                'duration': body.get('duration', '2 hours'),
-                'purpose': body.get('purpose', 'Academic Media Production'),
-                'attendees': int(body.get('attendees', 1)),
+                'name': s_name,
+                'matric': s_matric,
+                'department': str(body.get('department', 'General') or 'General').strip()[:120],
+                'email': s_email,
+                'phone': str(body.get('phone', '') or '').strip()[:40],
+                'date': s_date,
+                'slot': str(body.get('slot', '10:00 AM - 12:00 PM') or '10:00 AM - 12:00 PM').strip()[:60],
+                'duration': str(body.get('duration', '2 hours') or '2 hours').strip()[:40],
+                'purpose': str(body.get('purpose', 'Academic Media Production') or 'Academic Media Production').strip()[:400],
+                'attendees': attendees_n,
                 'status': 'PENDING',
                 'created_at': datetime.datetime.utcnow().isoformat() + 'Z',
                 'notes': 'Submitted by student. Awaiting library admin approval.'
@@ -1028,22 +1077,29 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             if not ok_rl:
                 self.send_json({'error': 'Too many reservation submissions. Please wait {0}s.'.format(retry)}, status=429)
                 return
+            r_title = str(body.get('book_title', '') or '').strip()[:240]
+            r_student = str(body.get('student_name', '') or '').strip()[:120]
+            r_matric = str(body.get('matric', '') or '').strip()[:60]
+            r_email = str(body.get('email', '') or '').strip()[:150]
+            if len(r_title) < 2 or len(r_student) < 2 or len(r_matric) < 4 or '@' not in r_email or '.' not in r_email:
+                self.send_json({'error': 'Book title, full name, matric/staff ID, and valid email are required.'}, status=400)
+                return
             data = load_data()
             res_id = f"UNILAG-PK-{random.randint(1000, 9999)}"
             new_res = {
                 'id': res_id,
-                'book_title': body.get('book_title', 'Selected Library Book'),
-                'author': body.get('author', 'Unknown Author'),
-                'call_number': body.get('call_number', 'Main Library Stacks'),
-                'student_name': body.get('student_name', ''),
-                'matric': body.get('matric', ''),
-                'email': body.get('email', ''),
-                'phone': body.get('phone', ''),
-                'pickup_date': body.get('pickup_date', (datetime.date.today() + datetime.timedelta(days=1)).isoformat()),
+                'book_title': r_title,
+                'author': str(body.get('author', 'Unknown Author') or 'Unknown Author').strip()[:160],
+                'call_number': str(body.get('call_number', 'Main Library Stacks') or 'Main Library Stacks').strip()[:80],
+                'student_name': r_student,
+                'matric': r_matric,
+                'email': r_email,
+                'phone': str(body.get('phone', '') or '').strip()[:40],
+                'pickup_date': str(body.get('pickup_date', '') or (datetime.date.today() + datetime.timedelta(days=1)).isoformat()).strip()[:30],
                 'pickup_location': 'Circulation Desk, Ground Floor, Main Library',
                 'status': 'RESERVED',
                 'created_at': datetime.datetime.utcnow().isoformat() + 'Z',
-                'loan_period': body.get('loan_period', '14 Days'),
+                'loan_period': str(body.get('loan_period', '14 Days') or '14 Days').strip()[:40],
                 'notes': 'Reserved online for in-person pickup. Hold shelf expires in 48 hours.'
             }
             data.setdefault('book_reservations', []).insert(0, new_res)
@@ -1105,19 +1161,25 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             if not ok_rl:
                 self.send_json({'error': 'Too many applications submitted. Please wait {0}s.'.format(retry)}, status=429)
                 return
+            c_name = str(body.get('name', '') or '').strip()[:120]
+            c_matric = str(body.get('matric', '') or '').strip()[:60]
+            c_email = str(body.get('email', '') or '').strip()[:150]
+            if len(c_name) < 2 or len(c_matric) < 4 or '@' not in c_email or '.' not in c_email:
+                self.send_json({'error': 'Full name, matric/staff ID, and valid email are required.'}, status=400)
+                return
             data = load_data()
             rnd = random.randint(1000, 9999)
             new_booking = {
                 'id': f"COMMONS-2026-{rnd}",
-                'name': body.get('name', 'Anonymous Student'),
-                'matric': body.get('matric', ''),
-                'department': body.get('department', 'General'),
-                'email': body.get('email', ''),
-                'phone': body.get('phone', ''),
-                'date': body.get('date', datetime.date.today().isoformat()),
-                'slot': body.get('slot', '12:00 PM – 3:00 PM'),
-                'station': body.get('station', 'Digital Research Workstation (High-Speed PC)'),
-                'purpose': body.get('purpose', 'Academic Research'),
+                'name': c_name,
+                'matric': c_matric,
+                'department': str(body.get('department', 'General') or 'General').strip()[:120],
+                'email': c_email,
+                'phone': str(body.get('phone', '') or '').strip()[:40],
+                'date': str(body.get('date', '') or datetime.date.today().isoformat()).strip()[:30],
+                'slot': str(body.get('slot', '12:00 PM - 3:00 PM') or '12:00 PM - 3:00 PM').strip()[:60],
+                'station': str(body.get('station', 'Digital Research Workstation (High-Speed PC)') or 'Digital Research Workstation (High-Speed PC)').strip()[:120],
+                'purpose': str(body.get('purpose', 'Academic Research') or 'Academic Research').strip()[:400],
                 'status': 'CONFIRMED',
                 'created_at': datetime.datetime.utcnow().isoformat() + 'Z',
                 'notes': 'Pass confirmed. Ground Floor, Main Library.'
@@ -1284,14 +1346,21 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             if not ok_rl:
                 self.send_json({'error': 'Too many messages sent. Please wait {0}s.'.format(retry)}, status=429)
                 return
+            m_name = str(body.get('name', '') or '').strip()[:120]
+            m_email = str(body.get('email', '') or '').strip()[:150]
+            m_subject = str(body.get('subject', 'General Inquiry') or 'General Inquiry').strip()[:160]
+            m_text = str(body.get('message', '') or '').strip()[:2500]
+            if len(m_name) < 2 or '@' not in m_email or '.' not in m_email or len(m_text) < 5:
+                self.send_json({'error': 'Please provide your name, a valid email address, and your message.'}, status=400)
+                return
             data = load_messages()
             msg_id = f"MSG-{random.randint(1000, 9999)}"
             new_msg = {
                 'id': msg_id,
-                'name': body.get('name', 'Anonymous User').strip(),
-                'email': body.get('email', '').strip(),
-                'subject': body.get('subject', 'General Inquiry').strip(),
-                'message': body.get('message', '').strip(),
+                'name': m_name,
+                'email': m_email,
+                'subject': m_subject,
+                'message': m_text,
                 'status': 'UNREAD',
                 'created_at': datetime.datetime.utcnow().isoformat() + 'Z'
             }
