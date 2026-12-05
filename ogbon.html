@@ -1272,6 +1272,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
   <script defer src="app.js"></script>
+<script defer src="accessibility.js?v=2"></script>
   <script defer src="gsap-enhance.js"></script>
   <script defer src="app2.js"></script>
   <script>
@@ -1647,7 +1648,11 @@
           });
           persistChatLocally();
           if (window.UNILAG_A11Y && window.UNILAG_A11Y.isAutoReadAI()) {
-            window.UNILAG_A11Y.speak(finalData.reply_markdown || streamedText);
+            if (typeof window.UNILAG_A11Y.speakAIReply === 'function') {
+              window.UNILAG_A11Y.speakAIReply(finalData.reply_markdown || streamedText);
+            } else {
+              window.UNILAG_A11Y.speak(finalData.reply_markdown || streamedText);
+            }
           }
         } catch (err) {
           state.messages.push({

@@ -324,7 +324,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         if p.endswith(('.webp', '.png', '.jpg', '.jpeg', '.svg', '.ico', '.gif', '.woff', '.woff2')):
             self.send_header('Cache-Control', 'public, max-age=604800')
         elif p.endswith(('.css', '.js')):
-            self.send_header('Cache-Control', 'public, max-age=3600')
+            self.send_header('Cache-Control', 'public, max-age=60, must-revalidate')
         elif p in ('/databases.html', '/ogbon.html') or p.startswith('/api/'):
             self.send_header('Cache-Control', 'private, no-cache, no-store, must-revalidate, max-age=0')
             self.send_header('Pragma', 'no-cache')

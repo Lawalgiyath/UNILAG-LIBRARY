@@ -160,8 +160,9 @@
     <p class="small" style="max-width:68ch;margin-bottom:20px">Available on every page of the UNILAG Library portal via the bottom-left <strong>Accessibility</strong> and <strong>Voice</strong> buttons. All preferences save automatically across pages.</p>
 
     <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:26px">
-      <button type="button" class="btn btn--sm" onclick="window.UNILAG_A11Y && window.UNILAG_A11Y.enableVisuallyImpairedPreset()">Enable Visually Impaired Quick Mode</button>
-      <button type="button" class="btn btn--sm btn--ghost" onclick="window.UNILAG_A11Y && window.UNILAG_A11Y.toggleVoiceCommands()">Start Voice Navigation (Alt+V)</button>
+      <button type="button" class="btn btn--sm" onclick="window.UNILAG_A11Y && window.UNILAG_A11Y.activateFullDialogue(true)">Start Two-Way Voice Dialogue (Say &ldquo;Listen&rdquo;)</button>
+      <button type="button" class="btn btn--sm btn--ghost" onclick="window.UNILAG_A11Y && window.UNILAG_A11Y.readOutAllCommands()">Read Out All Voice Commands</button>
+      <button type="button" class="btn btn--sm btn--ghost" onclick="window.UNILAG_A11Y && window.UNILAG_A11Y.enableVisuallyImpairedPreset()">Enable Visually Impaired Quick Mode</button>
       <button type="button" class="btn btn--sm btn--ghost" onclick="window.UNILAG_A11Y && window.UNILAG_A11Y.readPageAloud()">Read This Page Aloud (Alt+R)</button>
       <button type="button" class="btn btn--sm btn--ghost" onclick="window.UNILAG_A11Y && window.UNILAG_A11Y.openPanel()">Open Full Controls (Alt+A)</button>
       <a class="btn btn--sm btn--ghost" href="ogbon.html">Speak with &#7884;gb&#7885;&#769;n AI</a>
@@ -360,6 +361,7 @@
 <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
 <script defer src="app.js"></script>
+<script defer src="accessibility.js?v=2"></script>
 <script defer src="gsap-enhance.js"></script>
 <script defer src="app2.js"></script>
 <script defer src="ogbon-widget.js"></script>

@@ -1,11 +1,12 @@
-/* University of Lagos Main Library - Universal Accessibility, Voice Recognition, Voice Typing & Visually Impaired Suite (WCAG 2.1 AA+/AAA) */
+/* University of Lagos Main Library - End-to-End Two-Way Voice Dialogue, Female Voice Narrator, Voice Typing & Visually Impaired Suite (WCAG 2.1 AA+/AAA) */
 (function () {
   'use strict';
 
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (window.UNILAG_A11Y) return;
 
-  var STORAGE_KEY = 'unilag_a11y_v1';
+  var STORAGE_KEY = 'unilag_a11y_v2';
+  var GREET_SESSION_KEY = 'unilag_a11y_greeted_v2';
   var DEFAULTS = {
     contrast: 'default',       // default | hc-yellow | hc-white | sepia | mono
     fontScale: 100,            // 100 | 115 | 130 | 150
@@ -16,7 +17,9 @@
     largeTargets: false,
     screenReaderHover: false,
     autoReadAI: false,
-    speechRate: 1.0,
+    dialogueMode: false,       // Full continuous two-way listening loop across turns & pages
+    autoGreet: true,           // Automatically speak welcome prompt on load
+    speechRate: 0.98,
     speechLang: 'en-NG',
     voiceName: ''
   };
@@ -36,7 +39,7 @@
   }
   loadState();
 
-  /* ---------------- Audio Chimes (Web Audio API for non-visual feedback) ---------------- */
+  /* ---------------- Audio Chimes (Web Audio API) ---------------- */
   var audioCtx = null;
   function playChime(kind) {
     try {
@@ -58,7 +61,7 @@
         osc.frequency.setValueAtTime(520, now);
       }
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.exponentialRampToValueAtTime(0.08, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.075, now + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
       osc.connect(gain);
       gain.connect(audioCtx.destination);
@@ -95,14 +98,74 @@
     setTimeout(function () { target.textContent = String(msg || ''); }, 30);
   }
 
-  /* ---------------- Text-to-Speech Engine (Sentence Chunking + Voice Picking) ---------------- */
+  /* ---------------- Natural Female Voice Picker + TTS Engine ---------------- */
   var synthSupported = typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance !== 'undefined';
   var isReadingPage = false;
+  var isSpeakingNow = false;
   var pageReadQueue = [];
   var pageReadIdx = 0;
   var currentHighlightedEl = null;
   var activeChunkQueue = [];
   var speechGeneration = 0;
+  var isNavigatingAway = false;
+
+  var FEMALE_TIER1 = [
+    'ezinne', 'aria', 'sonia', 'jenny', 'libby', 'natasha', 'ava', 'emma',
+    'google uk english female', 'google us english', 'samantha', 'victoria',
+    'karen', 'moira', 'tessa', 'fiona', 'serena', 'sara', 'clara', 'neerja',
+    'olivia', 'chloe', 'mia', 'zoe', 'emily', 'abigail', 'michelle', 'ana'
+  ];
+  var FEMALE_TIER2 = [
+    'zira', 'hazel', 'susan', 'linda', 'catherine', 'heera', 'veena', 'lekha',
+    'female', 'woman', 'girl', 'allison', 'joanna', 'kendra', 'kimberly', 'salli'
+  ];
+  var MALE_NAMES = [
+    'david', 'mark', 'george', 'daniel', 'ryan', 'guy', 'christopher', 'abeo',
+    'thomas', 'james', 'alex', 'fred', 'rishi', 'sean', 'richard', 'william',
+    'eric', 'andrew', 'brian', 'roger', 'steffan', 'male'
+  ];
+
+  function scoreFemaleVoice(v) {
+    var name = String(v.name || '').toLowerCase();
+    var lang = String(v.lang || '').toLowerCase();
+    if (lang.indexOf('en') !== 0) return -100;
+    var score = 10;
+    if (lang.indexOf('en-ng') === 0) score += 25;
+    else if (lang.indexOf('en-gb') === 0) score += 16;
+    else if (lang.indexOf('en-us') === 0) score += 14;
+    if (name.indexOf('natural') !== -1 || name.indexOf('neural') !== -1 || name.indexOf('online') !== -1) score += 22;
+    for (var i = 0; i < FEMALE_TIER1.length; i++) {
+      if (name.indexOf(FEMALE_TIER1[i]) !== -1) { score += 60 - Math.min(20, i); break; }
+    }
+    for (var j = 0; j < FEMALE_TIER2.length; j++) {
+      if (name.indexOf(FEMALE_TIER2[j]) !== -1) { score += 35; break; }
+    }
+    for (var m = 0; m < MALE_NAMES.length; m++) {
+      if (name.indexOf(MALE_NAMES[m]) !== -1 && name.indexOf('female') === -1) { score -= 50; break; }
+    }
+    return score;
+  }
+
+  function pickFemaleVoice() {
+    if (!synthSupported) return null;
+    var voices = window.speechSynthesis.getVoices() || [];
+    if (!voices.length) return null;
+    if (state.voiceName) {
+      for (var i = 0; i < voices.length; i++) {
+        if (voices[i].name === state.voiceName) return voices[i];
+      }
+    }
+    var best = null;
+    var bestScore = -999;
+    for (var j = 0; j < voices.length; j++) {
+      var sc = scoreFemaleVoice(voices[j]);
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = voices[j];
+      }
+    }
+    return best || voices[0];
+  }
 
   function cleanTextForSpeech(raw) {
     var txt = String(raw || '');
@@ -120,7 +183,7 @@
   }
 
   function splitIntoChunks(text, maxLen) {
-    maxLen = maxLen || 210;
+    maxLen = maxLen || 200;
     var clean = cleanTextForSpeech(text);
     if (!clean) return [];
     var sentences = clean.match(/[^.!?]+[.!?]*\s*/g) || [clean];
@@ -154,28 +217,6 @@
     return chunks;
   }
 
-  function pickVoice() {
-    if (!synthSupported) return null;
-    var voices = window.speechSynthesis.getVoices() || [];
-    if (!voices.length) return null;
-    if (state.voiceName) {
-      for (var i = 0; i < voices.length; i++) {
-        if (voices[i].name === state.voiceName) return voices[i];
-      }
-    }
-    var preferredLangs = [state.speechLang, 'en-NG', 'en-GB', 'en-US', 'en'];
-    for (var l = 0; l < preferredLangs.length; l++) {
-      var prefix = String(preferredLangs[l] || '').toLowerCase();
-      if (!prefix) continue;
-      for (var j = 0; j < voices.length; j++) {
-        if (String(voices[j].lang || '').toLowerCase().indexOf(prefix) === 0) {
-          return voices[j];
-        }
-      }
-    }
-    return voices[0];
-  }
-
   function clearSpeechHighlight() {
     if (currentHighlightedEl) {
       currentHighlightedEl.classList.remove('ua-speaking-focus');
@@ -186,6 +227,7 @@
   function stopSpeaking(silent) {
     speechGeneration++;
     isReadingPage = false;
+    isSpeakingNow = false;
     pageReadQueue = [];
     pageReadIdx = 0;
     activeChunkQueue = [];
@@ -194,6 +236,7 @@
       try { window.speechSynthesis.cancel(); } catch (e) { }
     }
     updateReadButtonsUI();
+    updateDialogueUI();
     if (!silent) announce('Speech stopped.');
   }
 
@@ -203,56 +246,121 @@
     if (!clean) return false;
     if (!synthSupported) {
       announce(clean);
+      if (typeof opts.onEnd === 'function') opts.onEnd();
       return false;
+    }
+    // Always pause microphone while assistant speaks to prevent self-hearing echo loop
+    if (recMode && !opts.keepListening) {
+      stopListening(true);
     }
     stopSpeaking(true);
     var gen = speechGeneration;
-    activeChunkQueue = splitIntoChunks(clean, 210);
+    activeChunkQueue = splitIntoChunks(clean, 200);
     if (!activeChunkQueue.length) return false;
 
+    isSpeakingNow = true;
+    var startedAny = false;
     var idx = 0;
-    var chosenVoice = pickVoice();
+    var chosenVoice = pickFemaleVoice();
+
+    if (opts.logToDialogue !== false) {
+      appendDialogueLog('Assistant', clean);
+    }
+    updateDialogueUI('Speaking...');
+
+    // Detect autoplay block if browser refuses speech without prior user gesture
+    var autoplayGuard = setTimeout(function () {
+      if (gen === speechGeneration && !startedAny && !window.speechSynthesis.speaking) {
+        isSpeakingNow = false;
+        updateDialogueUI();
+        if (typeof opts.onBlocked === 'function') opts.onBlocked();
+      }
+    }, 550);
+
+    function finishAll() {
+      clearTimeout(autoplayGuard);
+      if (gen !== speechGeneration) return;
+      isSpeakingNow = false;
+      updateReadButtonsUI();
+      updateDialogueUI();
+      if (typeof opts.onEnd === 'function') {
+        opts.onEnd();
+      } else if (opts.listenAfter && !isNavigatingAway) {
+        scheduleListenBack(340);
+      }
+    }
+
     function speakNext() {
       if (gen !== speechGeneration) return;
       if (idx >= activeChunkQueue.length) {
-        if (typeof opts.onEnd === 'function') opts.onEnd();
-        updateReadButtonsUI();
+        finishAll();
         return;
       }
       var u = new SpeechSynthesisUtterance(activeChunkQueue[idx++]);
-      u.rate = Math.min(2.0, Math.max(0.6, parseFloat(state.speechRate) || 1.0));
+      u.rate = Math.min(1.8, Math.max(0.65, parseFloat(state.speechRate) || 0.98));
+      u.pitch = 1.04;
       u.lang = (chosenVoice && chosenVoice.lang) ? chosenVoice.lang : (state.speechLang || 'en-GB');
       if (chosenVoice) u.voice = chosenVoice;
-      u.onend = function () { speakNext(); };
-      u.onerror = function () {
-        if (gen === speechGeneration) {
-          if (typeof opts.onEnd === 'function') opts.onEnd();
-          updateReadButtonsUI();
-        }
+      u.onstart = function () {
+        startedAny = true;
+        clearTimeout(autoplayGuard);
       };
-      try { window.speechSynthesis.speak(u); } catch (e) { }
+      u.onend = function () { speakNext(); };
+      u.onerror = function (ev) {
+        clearTimeout(autoplayGuard);
+        if (gen !== speechGeneration) return;
+        if (ev && (ev.error === 'not-allowed' || ev.error === 'interrupted') && !startedAny) {
+          isSpeakingNow = false;
+          updateDialogueUI();
+          if (typeof opts.onBlocked === 'function') opts.onBlocked();
+          return;
+        }
+        speakNext();
+      };
+      try {
+        window.speechSynthesis.speak(u);
+      } catch (e) {
+        finishAll();
+      }
     }
     updateReadButtonsUI();
     speakNext();
     return true;
   }
 
+  /* ---------------- Page Narration & Page Summary ---------------- */
   function collectReadableBlocks() {
     var root = document.querySelector('main') || document.body;
     var nodes = root.querySelectorAll('h1, h2, h3, h4, p, li, td, th, blockquote, .auth-perk');
     var blocks = [];
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
-      if (el.closest('#unilag-a11y-root, #ogbon-widget-root, .drawer, .sov, script, style, [aria-hidden="true"]')) continue;
+      if (el.closest('#unilag-a11y-root, #unilag-a11y-panel, #unilag-a11y-dialogue, #ua-top-banner, #ogbon-widget-root, .drawer, .sov, script, style, [aria-hidden="true"]')) continue;
       if (el.offsetParent === null) continue;
-      // Avoid double-reading nested li/p
       if (el.tagName === 'P' && el.closest('li')) continue;
       var txt = cleanTextForSpeech(el.innerText || el.textContent || '');
-      if (txt.length >= 3) {
-        blocks.push({ el: el, text: txt });
-      }
+      if (txt.length >= 3) blocks.push({ el: el, text: txt });
     }
     return blocks;
+  }
+
+  function summarizeCurrentPage() {
+    var title = document.title ? document.title.split('|')[0].trim() : 'University of Lagos Library';
+    var h1 = document.querySelector('main h1, h1');
+    var h1Txt = h1 ? cleanTextForSpeech(h1.innerText || h1.textContent) : '';
+    var headings = [];
+    var hs = document.querySelectorAll('main h2, main h3');
+    for (var i = 0; i < hs.length && headings.length < 5; i++) {
+      if (hs[i].offsetParent !== null) {
+        var t = cleanTextForSpeech(hs[i].innerText || hs[i].textContent);
+        if (t && t.length > 2) headings.push(t);
+      }
+    }
+    var msg = 'You are currently on ' + title + '. ';
+    if (h1Txt && h1Txt.toLowerCase() !== title.toLowerCase()) msg += 'Main heading: ' + h1Txt + '. ';
+    if (headings.length) msg += 'Sections on this page include: ' + headings.join(', ') + '. ';
+    msg += 'Say read page to hear everything, or say read out commands to hear all voice commands.';
+    speak(msg, { listenAfter: state.dialogueMode });
   }
 
   function readPageAloud() {
@@ -265,17 +373,20 @@
       showHud('Stopped reading page.', 2200);
       return;
     }
+    if (recMode) stopListening(true);
     var blocks = collectReadableBlocks();
     if (!blocks.length) {
-      speak(document.title || 'University of Lagos Library.');
+      speak(document.title || 'University of Lagos Library.', { listenAfter: state.dialogueMode });
       return;
     }
     stopSpeaking(true);
     isReadingPage = true;
+    isSpeakingNow = true;
     pageReadQueue = blocks;
     pageReadIdx = 0;
     var gen = speechGeneration;
     updateReadButtonsUI();
+    updateDialogueUI('Reading page aloud...');
     showHud('Reading page aloud. Press Alt+S or Escape to stop.', 4000);
 
     function nextBlock() {
@@ -283,8 +394,14 @@
       clearSpeechHighlight();
       if (pageReadIdx >= pageReadQueue.length) {
         isReadingPage = false;
+        isSpeakingNow = false;
         updateReadButtonsUI();
-        showHud('Finished reading page.', 2600);
+        updateDialogueUI();
+        if (state.dialogueMode) {
+          speak('I have finished reading this page. What would you like to do next?', { listenAfter: true });
+        } else {
+          showHud('Finished reading page.', 2600);
+        }
         return;
       }
       var item = pageReadQueue[pageReadIdx++];
@@ -294,9 +411,9 @@
         item.el.scrollIntoView({ behavior: state.reduceMotion ? 'auto' : 'smooth', block: 'center' });
       } catch (e) { }
 
-      var chunks = splitIntoChunks(item.text, 210);
+      var chunks = splitIntoChunks(item.text, 200);
       var cIdx = 0;
-      var chosenVoice = pickVoice();
+      var chosenVoice = pickFemaleVoice();
       function nextChunk() {
         if (gen !== speechGeneration || !isReadingPage) return;
         if (cIdx >= chunks.length) {
@@ -304,7 +421,8 @@
           return;
         }
         var u = new SpeechSynthesisUtterance(chunks[cIdx++]);
-        u.rate = Math.min(2.0, Math.max(0.6, parseFloat(state.speechRate) || 1.0));
+        u.rate = Math.min(1.8, Math.max(0.65, parseFloat(state.speechRate) || 0.98));
+        u.pitch = 1.04;
         u.lang = (chosenVoice && chosenVoice.lang) ? chosenVoice.lang : (state.speechLang || 'en-GB');
         if (chosenVoice) u.voice = chosenVoice;
         u.onend = function () { nextChunk(); };
@@ -327,14 +445,47 @@
     }
   }
 
-  /* ---------------- Speech Recognition (Voice Commands + Voice Typing) ---------------- */
+  /* ---------------- Full Spoken Command Guide ("Read Out Commands") ---------------- */
+  var COMMAND_GUIDE_ITEMS = [
+    { cmd: 'Listen', desc: 'Starts or wakes up the full two-way voice conversation assistant.' },
+    { cmd: 'Read out commands', desc: 'Reads out every available voice command and explains what it does.' },
+    { cmd: 'Go home / Open catalogue / Open databases / Open Ogbon AI / Where to publish / Open services / Open OER / Open news / Open contact / Sign in / Go back', desc: 'Navigates directly to any page on the UNILAG Library portal.' },
+    { cmd: 'Search for [topic]', desc: 'Searches the University of Lagos OPAC book catalogue immediately. Example: Search for constitutional law.' },
+    { cmd: 'Ask Ogbon [question]', desc: 'Sends your spoken study or library question straight to Ogbon AI and reads the full answer aloud.' },
+    { cmd: 'Read page / Summarize page / Where am I', desc: 'Reads the entire current page aloud sentence by sentence, or gives a quick spoken summary of where you are.' },
+    { cmd: 'Voice type', desc: 'Dictates your speech into any focused search bar, form field, or chat box.' },
+    { cmd: 'Scroll down / Scroll up / Top of page / Bottom of page', desc: 'Moves smoothly through the current page hands-free.' },
+    { cmd: 'Visually impaired mode / High contrast / Bigger text / Smaller text / Dyslexia font / Reset settings', desc: 'Switches high-contrast yellow-on-black AAA display, enlarges text up to 150 percent, or resets visual settings.' },
+    { cmd: 'Pause / Resume / Stop reading / Stop listening', desc: 'Controls narration or ends the two-way voice listening dialogue.' }
+  ];
+
+  function readOutAllCommands() {
+    openDialogueCard(true);
+    var speechParts = [
+      'Here are all the voice commands you can use on the University of Lagos Library portal, and what each one does.',
+      'First, for navigation: say go home, open catalogue, open databases, open Ogbon AI, where to publish, open services, open OER, open news, open contact, sign in, or go back.',
+      'Second, to search for books: say search for followed by your topic, for example, search for constitutional law.',
+      'Third, to talk to Ogbon AI: say ask Ogbon followed by any study question or library question, and I will read the full answer back to you.',
+      'Fourth, to hear the page: say read page to listen to the entire page, or say where am I or summarize page for a quick overview. Say scroll down, scroll up, pause, resume, or stop reading at any time.',
+      'Fifth, for voice typing: focus any input or search box and say voice type, or press Alt plus D, to speak instead of typing.',
+      'Sixth, for visual settings: say visually impaired mode for yellow-on-black large text and automatic narration, or say bigger text, smaller text, high contrast, dyslexia font, or reset settings.',
+      'Finally, say stop listening or goodbye whenever you want to end our voice conversation.',
+      'I am listening now. What would you like to do?'
+    ];
+    speak(speechParts.join(' '), { listenAfter: true });
+  }
+
+  /* ---------------- Speech Recognition (Two-Way Dialogue + Wake Word + Voice Typing) ---------------- */
   var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
   var activeRec = null;
-  var recMode = null; // 'command' | 'dictate'
+  var recMode = null; // 'dialogue' | 'standby' | 'dictate'
   var activeDictateTarget = null;
   var activeDictateOpts = null;
+  var listenBackTimer = null;
+  var idleSilenceRetries = 0;
 
   function stopListening(silent) {
+    clearTimeout(listenBackTimer);
     if (activeRec) {
       var r = activeRec;
       activeRec = null;
@@ -352,16 +503,27 @@
     activeDictateOpts = null;
     if (prevMode && !silent) playChime('stop');
     updateVoiceButtonsUI();
-    hideHud();
+    updateDialogueUI();
   }
 
-  function createRecognizer(lang, continuous) {
+  function scheduleListenBack(delayMs) {
+    clearTimeout(listenBackTimer);
+    if (!SpeechRec || isNavigatingAway) return;
+    listenBackTimer = setTimeout(function () {
+      if (isSpeakingNow || isReadingPage || isNavigatingAway) return;
+      if (state.dialogueMode) {
+        startVoiceListening('dialogue');
+      }
+    }, delayMs || 350);
+  }
+
+  function createRecognizer(lang) {
     if (!SpeechRec) return null;
     var rec = new SpeechRec();
     rec.lang = lang || state.speechLang || 'en-NG';
     rec.interimResults = true;
     rec.maxAlternatives = 1;
-    rec.continuous = !!continuous;
+    rec.continuous = false;
     return rec;
   }
 
@@ -380,7 +542,7 @@
   function startDictation(targetEl, opts) {
     opts = opts || {};
     if (!SpeechRec) {
-      var msg = 'Voice typing requires Chrome, Edge, or Safari on HTTPS.';
+      var msg = 'Voice typing requires Chrome, Edge, or Safari over HTTPS.';
       showHud(msg, 4000);
       speak(msg);
       return false;
@@ -392,9 +554,9 @@
       }
     }
     if (!targetEl || !/^(INPUT|TEXTAREA)$/i.test(targetEl.tagName) || targetEl.type === 'password') {
-      var noField = 'Focus any text or search box first, then press Alt+D to voice type.';
+      var noField = 'Please focus any text or search box first, then say voice type or press Alt plus D.';
       showHud(noField, 3500);
-      speak(noField);
+      speak(noField, { listenAfter: state.dialogueMode });
       return false;
     }
 
@@ -418,7 +580,7 @@
     var fieldName = getFieldLabel(targetEl);
 
     function launch(langToUse, retried) {
-      var rec = createRecognizer(langToUse, false);
+      var rec = createRecognizer(langToUse);
       activeRec = rec;
       rec.onstart = function () {
         playChime('start');
@@ -431,11 +593,8 @@
         var interim = '';
         for (var i = event.resultIndex; i < event.results.length; i++) {
           var t = event.results[i][0].transcript;
-          if (event.results[i].isFinal) {
-            finalAccum += t + ' ';
-          } else {
-            interim += t;
-          }
+          if (event.results[i].isFinal) finalAccum += t + ' ';
+          else interim += t;
         }
         var combined = (finalAccum + interim).trim();
         var lower = combined.toLowerCase();
@@ -460,12 +619,12 @@
         }
         var errMsg = 'Microphone error: ' + (ev && ev.error ? ev.error : 'unavailable');
         if (ev && ev.error === 'not-allowed') {
-          errMsg = 'Microphone permission denied. Please allow microphone access in your browser.';
+          errMsg = 'Microphone permission was denied. Please click the lock icon in your browser address bar and allow Microphone access.';
         } else if (ev && ev.error === 'no-speech') {
           errMsg = 'No speech detected. Tap the microphone again and speak clearly.';
         }
         stopListening(true);
-        showHud(errMsg, 4200);
+        showHud(errMsg, 4500);
         announce(errMsg, true);
       };
       rec.onend = function () {
@@ -478,6 +637,9 @@
           announce('Typed ' + spoken);
           if (savedOpts && typeof savedOpts.onResult === 'function') {
             savedOpts.onResult(savedTarget ? savedTarget.value : spoken, spoken);
+          } else if (state.dialogueMode && savedTarget && savedTarget.id === 'ogInput') {
+            var form = document.getElementById('ogComposer');
+            if (form) form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
           }
         }
       };
@@ -493,7 +655,7 @@
     return true;
   }
 
-  /* ---------------- Hands-Free Voice Command Engine ---------------- */
+  /* ---------------- Hands-Free Voice Command & Dialogue Engine ---------------- */
   var NAV_ROUTES = [
     { keys: ['home', 'main page', 'homepage', 'start page'], url: 'index.html', label: 'Library Home' },
     { keys: ['catalogue', 'catalog', 'search books', 'opac', 'find books', 'library search'], url: 'search.html', label: 'Catalogue and Search' },
@@ -502,7 +664,7 @@
     { keys: ['publish', 'journal', 'journals', 'accredited', 'scopus', 'ajol'], url: 'journals-accredited.html', label: 'Where to Publish Accredited Journals' },
     { keys: ['open educational', 'oer', 'free textbooks', 'textbooks'], url: 'oer.html', label: 'Open Educational Resources' },
     { keys: ['service', 'services', 'multimedia', 'studio', 'learning commons', 'makerspace'], url: 'services.html', label: 'Services and Spaces' },
-    { keys: ['accessibility', 'disability', 'visually impaired', 'inclusion'], url: 'accessibility.html', label: 'Accessibility and Inclusion' },
+    { keys: ['accessibility', 'disability', 'inclusion'], url: 'accessibility.html', label: 'Accessibility and Inclusion' },
     { keys: ['about', 'librarian', 'welcome'], url: 'about.html', label: 'About the Library' },
     { keys: ['department', 'departments', 'units'], url: 'departments.html', label: 'Departments and Units' },
     { keys: ['faculty libraries', 'college libraries', 'libraries'], url: 'libraries.html', label: 'Faculty and College Libraries' },
@@ -515,12 +677,62 @@
     { keys: ['privacy', 'terms'], url: 'privacy.html', label: 'Privacy Policy and Terms' }
   ];
 
+  function activateFullDialogue(announceWelcome) {
+    state.dialogueMode = true;
+    state.autoReadAI = true;
+    saveState();
+    applyAllSettings();
+    openDialogueCard(true);
+    if (announceWelcome) {
+      speak(
+        'I am listening. I am your University of Lagos Library voice assistant. ' +
+        'You can say read out commands to hear every voice command and what it does, ' +
+        'or tell me directly what you need, such as search for a book, ask Ogbon AI, open databases, or read this page.',
+        { listenAfter: true }
+      );
+    } else {
+      startVoiceListening('dialogue');
+    }
+  }
+
+  function deactivateDialogue(sayBye) {
+    state.dialogueMode = false;
+    saveState();
+    applyAllSettings();
+    stopListening(true);
+    if (sayBye) {
+      speak('Voice dialogue turned off. Whenever you need me again, press Alt plus V or click the Voice button.', { listenAfter: false });
+    }
+    updateDialogueUI();
+  }
+
   function executeVoiceCommand(rawTranscript) {
     var raw = String(rawTranscript || '').trim();
     var cmd = raw.toLowerCase().replace(/[.,!?]+/g, '').replace(/\s+/g, ' ').trim();
     if (!cmd) return;
 
-    // 1. Direct "Ask Ogbon <question>"
+    appendDialogueLog('You', raw);
+    idleSilenceRetries = 0;
+
+    // 1. Wake word: "Listen" / "Hey Library" / "Start listening"
+    if (/^(listen|listening|hey library|hello library|start|start listening|wake up|i have a disability|i am visually impaired|i am blind|help me)$/.test(cmd)) {
+      activateFullDialogue(true);
+      return;
+    }
+
+    // 2. End dialogue: "Stop listening" / "Goodbye"
+    if (/^(stop listening|exit voice|turn off voice|goodbye|bye|cancel dialogue|close dialogue)$/.test(cmd)) {
+      deactivateDialogue(true);
+      return;
+    }
+
+    // 3. Read out ALL commands and what they do
+    if (/read out command|read command|list command|all command|voice command|what are the command|what can i say|voice help/.test(cmd)) {
+      readOutAllCommands();
+      return;
+    }
+
+    // 4. Direct "Ask Ogbon <question>"
     var askMatch = cmd.match(/^(?:ask ogbon|ask ai|ask the ai|hey ogbon|ogbon)\s+(.+)$/i);
     if (askMatch && askMatch[1]) {
       var q = askMatch[1].trim();
@@ -530,29 +742,35 @@
         ogInput.value = q;
         ogInput.dispatchEvent(new Event('input', { bubbles: true }));
         showHud('Asking Ogbon: "' + q + '"', 3000);
-        speak('Sending your question to Ogbon AI.');
+        speak('Sending your question to Ogbon AI. Please hold on while I prepare the answer.', { listenAfter: false });
         ogForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
       } else {
-        speak('Opening Ogbon AI to answer your question.');
-        setTimeout(function () {
-          window.location.href = 'ogbon.html?q=' + encodeURIComponent(q);
-        }, 550);
+        isNavigatingAway = true;
+        speak('Opening Ogbon AI to answer your question.', {
+          onEnd: function () { window.location.href = 'ogbon.html?q=' + encodeURIComponent(q); }
+        });
       }
       return;
     }
 
-    // 2. Direct "Search for <topic>"
-    var searchMatch = cmd.match(/^(?:search for|search|find books on|find|look up)\s+(.+)$/i);
+    // 5. Direct "Search for <topic>"
+    var searchMatch = cmd.match(/^(?:search for|search|find books on|find books about|find|look up)\s+(.+)$/i);
     if (searchMatch && searchMatch[1]) {
       var term = searchMatch[1].trim();
-      speak('Searching the library catalogue for ' + term);
-      setTimeout(function () {
-        window.location.href = 'search.html?q=' + encodeURIComponent(term);
-      }, 550);
+      isNavigatingAway = true;
+      speak('Searching the UNILAG library catalogue for ' + term + '.', {
+        onEnd: function () { window.location.href = 'search.html?q=' + encodeURIComponent(term); }
+      });
       return;
     }
 
-    // 3. Reading / speech controls
+    // 6. Page overview / where am I
+    if (/^(where am i|what page is this|summarize page|summarise page|page summary|describe page)/.test(cmd)) {
+      summarizeCurrentPage();
+      return;
+    }
+
+    // 7. Reading / speech controls
     if (/^(read page|read this page|read aloud|start reading|narrate)/.test(cmd)) {
       readPageAloud();
       return;
@@ -560,6 +778,7 @@
     if (/^(stop reading|stop speaking|be quiet|silence|mute|stop)$/.test(cmd)) {
       stopSpeaking(false);
       showHud('Stopped speaking.', 2000);
+      if (state.dialogueMode) scheduleListenBack(500);
       return;
     }
     if (/^pause/.test(cmd)) {
@@ -572,55 +791,53 @@
       return;
     }
 
-    // 4. Scrolling & browser history
+    // 8. Scrolling & history
     if (/^(scroll down|page down|move down|go down)/.test(cmd)) {
       window.scrollBy({ top: Math.round(window.innerHeight * 0.72), behavior: state.reduceMotion ? 'auto' : 'smooth' });
-      showHud('Scrolled down.', 1600);
-      announce('Scrolled down');
+      speak('Scrolled down.', { listenAfter: state.dialogueMode });
       return;
     }
     if (/^(scroll up|page up|move up|go up)/.test(cmd)) {
       window.scrollBy({ top: -Math.round(window.innerHeight * 0.72), behavior: state.reduceMotion ? 'auto' : 'smooth' });
-      showHud('Scrolled up.', 1600);
-      announce('Scrolled up');
+      speak('Scrolled up.', { listenAfter: state.dialogueMode });
       return;
     }
     if (/^(top of page|go to top|scroll to top|back to top)/.test(cmd)) {
       window.scrollTo({ top: 0, behavior: state.reduceMotion ? 'auto' : 'smooth' });
-      showHud('Moved to top of page.', 1800);
-      speak('Top of page.');
+      speak('Returned to the top of the page.', { listenAfter: state.dialogueMode });
       return;
     }
     if (/^(bottom of page|go to bottom|scroll to bottom)/.test(cmd)) {
       window.scrollTo({ top: document.body.scrollHeight, behavior: state.reduceMotion ? 'auto' : 'smooth' });
-      showHud('Moved to bottom of page.', 1800);
-      speak('Bottom of page.');
+      speak('Moved to the bottom of the page.', { listenAfter: state.dialogueMode });
       return;
     }
     if (/^(go back|previous page|back)$/.test(cmd)) {
-      speak('Going back.');
-      setTimeout(function () { window.history.back(); }, 400);
+      isNavigatingAway = true;
+      speak('Going back to the previous page.', {
+        onEnd: function () { window.history.back(); }
+      });
       return;
     }
 
-    // 5. Visual & Accessibility voice toggles
-    if (/visually impaired|blind mode|low vision/.test(cmd)) {
+    // 9. Visual & Accessibility toggles
+    if (/visually impaired mode|blind mode|low vision mode/.test(cmd)) {
       enableVisuallyImpairedPreset();
       return;
     }
     if (/high contrast|yellow contrast|yellow on black/.test(cmd)) {
       setSetting('contrast', 'hc-yellow');
-      speak('High contrast yellow on black enabled.');
+      speak('High contrast yellow on black is now enabled.', { listenAfter: state.dialogueMode });
       return;
     }
     if (/dark mode|white on black|dark contrast/.test(cmd)) {
       setSetting('contrast', 'hc-white');
-      speak('High contrast white on black enabled.');
+      speak('High contrast white on black is now enabled.', { listenAfter: state.dialogueMode });
       return;
     }
     if (/normal contrast|default colors|normal colors/.test(cmd)) {
       setSetting('contrast', 'default');
-      speak('Default contrast restored.');
+      speak('Default contrast restored.', { listenAfter: state.dialogueMode });
       return;
     }
     if (/bigger text|larger text|increase text|zoom in/.test(cmd)) {
@@ -628,7 +845,7 @@
       var curI = scales.indexOf(Number(state.fontScale));
       var nextScale = scales[Math.min(scales.length - 1, (curI < 0 ? 0 : curI) + 1)];
       setSetting('fontScale', nextScale);
-      speak('Text size set to ' + nextScale + ' percent.');
+      speak('Text size increased to ' + nextScale + ' percent.', { listenAfter: state.dialogueMode });
       return;
     }
     if (/smaller text|decrease text|zoom out/.test(cmd)) {
@@ -636,88 +853,98 @@
       var curI2 = scales2.indexOf(Number(state.fontScale));
       var prevScale = scales2[Math.max(0, (curI2 < 0 ? 1 : curI2) - 1)];
       setSetting('fontScale', prevScale);
-      speak('Text size set to ' + prevScale + ' percent.');
+      speak('Text size reduced to ' + prevScale + ' percent.', { listenAfter: state.dialogueMode });
       return;
     }
     if (/normal text/.test(cmd)) {
       setSetting('fontScale', 100);
-      speak('Text size reset to 100 percent.');
+      speak('Text size reset to 100 percent.', { listenAfter: state.dialogueMode });
       return;
     }
     if (/dyslexia/.test(cmd)) {
       setSetting('dyslexia', !state.dyslexia);
-      speak('Dyslexia friendly reading mode ' + (state.dyslexia ? 'enabled.' : 'disabled.'));
+      speak('Dyslexia friendly reading mode is now ' + (state.dyslexia ? 'on.' : 'off.'), { listenAfter: state.dialogueMode });
       return;
     }
     if (/screen reader on|turn on screen reader|enable screen reader/.test(cmd)) {
       setSetting('screenReaderHover', true);
-      speak('Screen reader hover and focus announcements enabled.');
+      speak('Screen reader hover and focus announcements are now enabled.', { listenAfter: state.dialogueMode });
       return;
     }
     if (/screen reader off|turn off screen reader|disable screen reader/.test(cmd)) {
       setSetting('screenReaderHover', false);
-      speak('Screen reader hover announcements disabled.');
+      speak('Screen reader hover announcements disabled.', { listenAfter: state.dialogueMode });
       return;
     }
     if (/reset settings|reset accessibility|clear settings/.test(cmd)) {
       resetAllSettings();
       return;
     }
-    if (/what can i say|voice help|voice commands/.test(cmd)) {
-      var helpTxt = 'You can say: go home, open catalogue, open databases, open Ogbon AI, search for a topic, ask Ogbon a question, read page, stop reading, scroll down, high contrast, bigger text, visually impaired mode, or reset settings.';
-      showHud(helpTxt, 7000);
-      speak(helpTxt);
-      return;
-    }
 
-    // 6. Dictate command
+    // 10. Dictate command
     if (/^(voice type|dictate|start typing)/.test(cmd)) {
       startDictation();
       return;
     }
 
-    // 7. Page Navigation matching
+    // 11. Page Navigation
     for (var i = 0; i < NAV_ROUTES.length; i++) {
       var route = NAV_ROUTES[i];
       for (var k = 0; k < route.keys.length; k++) {
         if (cmd.indexOf(route.keys[k]) !== -1) {
-          showHud('Navigating to ' + route.label + '...', 2500);
-          speak('Opening ' + route.label);
-          setTimeout(function () { window.location.href = route.url; }, 550);
+          isNavigatingAway = true;
+          speak('Opening ' + route.label + '.', {
+            onEnd: function () { window.location.href = route.url; }
+          });
           return;
         }
       }
     }
 
-    var notUnderstood = 'Command not recognized: "' + raw + '". Say "what can I say" for available voice commands.';
-    showHud(notUnderstood, 4500);
-    speak('Command not recognized. Say what can I say for help.');
+    // 12. If we are already on Ogbon AI in Dialogue Mode, treat any natural spoken sentence as a question for Ogbon AI!
+    var onOgbonInput = document.getElementById('ogInput');
+    var onOgbonForm = document.getElementById('ogComposer');
+    if (onOgbonInput && onOgbonForm && raw.split(/\s+/).length >= 3) {
+      onOgbonInput.value = raw;
+      onOgbonInput.dispatchEvent(new Event('input', { bubbles: true }));
+      speak('Asking Ogbon AI. One moment please.', { listenAfter: false });
+      onOgbonForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      return;
+    }
+
+    speak('I heard ' + raw + ', which is not a recognized command. Say read out commands to hear all available commands, or tell me what you would like to open.', {
+      listenAfter: state.dialogueMode
+    });
   }
 
-  function toggleVoiceCommands() {
+  function startVoiceListening(mode) {
+    mode = mode || 'dialogue';
     if (!SpeechRec) {
-      var msg = 'Voice recognition requires Chrome, Edge, or Safari on HTTPS.';
-      showHud(msg, 4000);
+      var msg = 'Voice recognition requires Google Chrome, Microsoft Edge, or Safari over HTTPS.';
+      showHud(msg, 4500);
       speak(msg);
       return false;
     }
-    if (recMode === 'command') {
-      stopListening(false);
-      return false;
+    if (isSpeakingNow || isReadingPage) {
+      stopSpeaking(true);
     }
-    stopSpeaking(true);
+    if (recMode === mode && activeRec) {
+      return true;
+    }
     stopListening(true);
-    recMode = 'command';
+    recMode = mode;
 
     function launchCmd(langToUse, retried) {
-      var rec = createRecognizer(langToUse, false);
+      var rec = createRecognizer(langToUse);
       activeRec = rec;
       var heardFinal = '';
+      var hadError = false;
       rec.onstart = function () {
         playChime('start');
         updateVoiceButtonsUI();
-        showHud('Listening for voice command... Try "Open Ogbon AI", "Read page", or "Search for law".', 0, true);
-        announce('Voice command listening started.', true);
+        updateDialogueUI('Listening for your voice...');
+        showHud('Listening... Say "Listen", "Read out commands", "Read page", or "Ask Ogbon ...".', 0, true);
+        announce('Microphone is listening.', true);
       };
       rec.onresult = function (event) {
         var interim = '';
@@ -726,39 +953,78 @@
           if (event.results[i].isFinal) heardFinal += t + ' ';
           else interim += t;
         }
-        showHud('Heard: "' + (heardFinal + interim).trim() + '"', 0, true);
+        var liveTxt = (heardFinal + interim).trim();
+        showHud('Heard: "' + liveTxt + '"', 0, true);
+        updateDialogueUI('Hearing: "' + liveTxt + '"');
       };
       rec.onerror = function (ev) {
+        hadError = true;
         if (!retried && ev && ev.error === 'language-not-supported' && langToUse !== 'en-US') {
           launchCmd('en-US', true);
           return;
         }
-        var errMsg = 'Voice command error: ' + (ev && ev.error ? ev.error : 'unavailable');
         if (ev && ev.error === 'not-allowed') {
-          errMsg = 'Microphone access blocked. Please allow microphone permission in your browser.';
-        } else if (ev && ev.error === 'no-speech') {
-          errMsg = 'No speech heard. Press Alt+V and speak a command.';
+          stopListening(true);
+          state.dialogueMode = false;
+          saveState();
+          var blockedMsg = 'Microphone permission was blocked. Please click the lock icon next to library.unilag.edu.ng and allow Microphone access, then click Start Voice Dialogue again.';
+          showHud(blockedMsg, 6000);
+          speak(blockedMsg, { listenAfter: false });
+          return;
+        }
+        if (ev && ev.error === 'no-speech') {
+          stopListening(true);
+          if (state.dialogueMode && idleSilenceRetries < 3) {
+            idleSilenceRetries++;
+            updateDialogueUI('Waiting for your voice...');
+            scheduleListenBack(450);
+          } else if (state.dialogueMode) {
+            idleSilenceRetries = 0;
+            updateDialogueUI('Standing by (click Speak Now or press Alt+V)');
+            speak('I am standing by whenever you are ready. Press Alt plus V or tap Speak Now to continue.', { listenAfter: false });
+          } else {
+            showHud('No speech heard. Press Alt+V or click Voice to try again.', 3500);
+          }
+          return;
         }
         stopListening(true);
-        showHud(errMsg, 4200);
-        announce(errMsg, true);
+        showHud('Voice recognition paused (' + (ev && ev.error ? ev.error : 'retry') + '). Press Alt+V to retry.', 3800);
       };
       rec.onend = function () {
         var finalCmd = heardFinal.trim();
+        var wasStandby = (recMode === 'standby');
         stopListening(false);
         if (finalCmd) {
-          executeVoiceCommand(finalCmd);
+          if (wasStandby && !state.dialogueMode) {
+            // In initial standby after page greeting, if they say "listen" or any valid command, process it!
+            executeVoiceCommand(finalCmd);
+          } else {
+            executeVoiceCommand(finalCmd);
+          }
+        } else if (!hadError && state.dialogueMode && idleSilenceRetries < 3) {
+          idleSilenceRetries++;
+          scheduleListenBack(450);
         }
       };
       try {
         rec.start();
       } catch (e) {
         stopListening(true);
-        showHud('Could not start voice commands: ' + e.message, 3500);
+        showHud('Could not start microphone: ' + e.message, 3500);
       }
     }
 
     launchCmd(state.speechLang || 'en-NG', false);
+    return true;
+  }
+
+  function toggleVoiceCommands() {
+    if (recMode === 'dialogue' || recMode === 'standby') {
+      deactivateDialogue(false);
+      showHud('Voice listening stopped.', 2200);
+      return false;
+    }
+    activateFullDialogue(!state.dialogueMode);
     return true;
   }
 
@@ -783,6 +1049,7 @@
     root.classList.toggle('ua-reading-guide-on', !!state.readingGuide);
 
     syncPanelControls();
+    updateDialogueUI();
   }
 
   function setSetting(key, value) {
@@ -802,24 +1069,26 @@
     state.largeTargets = true;
     state.screenReaderHover = true;
     state.autoReadAI = true;
+    state.dialogueMode = true;
     saveState();
     applyAllSettings();
-    var msg = 'Visually Impaired Mode activated: high contrast yellow on black, 130 percent text, strong focus outlines, automatic page announcements, and automatic Ogbon AI voice replies enabled.';
-    showHud('Visually Impaired Mode activated.', 4500);
-    announce(msg, true);
-    speak(msg);
+    openDialogueCard(true);
+    speak(
+      'Visually Impaired Mode is now active. Yellow on black high contrast, 130 percent text, focus narration, and two-way voice dialogue are all turned on. ' +
+      'Say read out commands to hear all voice commands, or tell me what you would like to do.',
+      { listenAfter: true }
+    );
   }
 
   function resetAllSettings() {
     for (var k in DEFAULTS) {
-      if (Object.prototype.hasOwnProperty.call(DEFAULTS, k)) {
-        state[k] = DEFAULTS[k];
-      }
+      if (Object.prototype.hasOwnProperty.call(DEFAULTS, k)) state[k] = DEFAULTS[k];
     }
     saveState();
     applyAllSettings();
     stopSpeaking(true);
     stopListening(true);
+    openDialogueCard(false);
     showHud('All accessibility settings reset to default.', 3000);
     announce('All accessibility settings reset to default.');
   }
@@ -828,41 +1097,39 @@
   var hoverTimer = null;
   var lastSpokenNode = null;
   function describeElement(el) {
-    if (!el || el.closest('#unilag-a11y-hud')) return '';
+    if (!el || el.closest('#unilag-a11y-hud, #unilag-a11y-dialogue')) return '';
     var tag = el.tagName;
     var role = el.getAttribute('role') || '';
     var label = el.getAttribute('aria-label') || el.getAttribute('title') || '';
-    if (!label && (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT')) {
-      label = getFieldLabel(el);
-    }
+    if (!label && (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT')) label = getFieldLabel(el);
     if (!label) label = cleanTextForSpeech(el.innerText || el.textContent || '');
     label = label.slice(0, 140);
     if (!label) return '';
     if (tag === 'A') return 'Link: ' + label;
     if (tag === 'BUTTON' || role === 'button') return 'Button: ' + label;
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return 'Input field: ' + label + '. Press Alt+D to voice type.';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return 'Input field: ' + label + '. Press Alt plus D to voice type.';
     if (tag === 'SELECT') return 'Dropdown menu: ' + label;
     if (/^H[1-4]$/.test(tag)) return 'Heading: ' + label;
     return label;
   }
 
   function handleHoverOrFocus(el) {
-    if (!state.screenReaderHover || isReadingPage || recMode) return;
+    if (!state.screenReaderHover || isReadingPage || isSpeakingNow || recMode) return;
     if (!el || el === lastSpokenNode) return;
     var target = el.closest('a, button, input, textarea, select, h1, h2, h3, h4, [role="button"], .arch-card');
     if (!target || target === lastSpokenNode) return;
     clearTimeout(hoverTimer);
     hoverTimer = setTimeout(function () {
-      if (!state.screenReaderHover || isReadingPage || recMode) return;
+      if (!state.screenReaderHover || isReadingPage || isSpeakingNow || recMode) return;
       var desc = describeElement(target);
       if (desc) {
         lastSpokenNode = target;
-        speak(desc);
+        speak(desc, { logToDialogue: false, listenAfter: false });
       }
-    }, 240);
+    }, 260);
   }
 
-  /* ---------------- Floating Dictation Pill on ANY Focused Input ---------------- */
+  /* ---------------- Floating Universal Dictation Mic Pill ---------------- */
   var floatMicBtn = null;
   var floatMicField = null;
   function positionFloatMic(field) {
@@ -873,10 +1140,8 @@
       return;
     }
     floatMicBtn.style.display = 'inline-flex';
-    var topPos = Math.max(8, rect.top - 36);
-    var leftPos = Math.min(window.innerWidth - 138, Math.max(8, rect.right - 130));
-    floatMicBtn.style.top = topPos + 'px';
-    floatMicBtn.style.left = leftPos + 'px';
+    floatMicBtn.style.top = Math.max(8, rect.top - 36) + 'px';
+    floatMicBtn.style.left = Math.min(window.innerWidth - 138, Math.max(8, rect.right - 130)) + 'px';
   }
 
   function setupUniversalDictationHelper() {
@@ -889,9 +1154,7 @@
       '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
       '<rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/>' +
       '</svg><span>Voice Type</span>';
-    floatMicBtn.addEventListener('mousedown', function (e) {
-      e.preventDefault(); // Keep focus in the input field
-    });
+    floatMicBtn.addEventListener('mousedown', function (e) { e.preventDefault(); });
     floatMicBtn.addEventListener('click', function () {
       if (floatMicField) startDictation(floatMicField);
     });
@@ -919,9 +1182,7 @@
       setTimeout(function () {
         var ae = document.activeElement;
         if (!ae || (ae !== floatMicField && ae !== floatMicBtn)) {
-          if (recMode !== 'dictate') {
-            floatMicBtn.style.display = 'none';
-          }
+          if (recMode !== 'dictate') floatMicBtn.style.display = 'none';
         }
       }, 180);
     });
@@ -934,15 +1195,19 @@
     }, { passive: true });
   }
 
-  /* ---------------- UI Construction (CSS + Skip Link + Reading Guide + HUD + Launcher + Drawer Panel) ---------------- */
+  /* ---------------- UI Construction (Top Welcome Ribbon + Two-Way Dialogue Card + Controls Drawer) ---------------- */
   var hudEl = null;
   var hudTextEl = null;
   var hudStopBtn = null;
   var hudTimer = null;
   var panelEl = null;
+  var dialogueEl = null;
+  var dialogueStatusEl = null;
+  var dialogueLogEl = null;
   var fabEl = null;
   var quickVoiceBtn = null;
   var guideEl = null;
+  var topBannerEl = null;
 
   function showHud(text, durationMs, showStop) {
     if (!hudEl || !hudTextEl) return;
@@ -959,17 +1224,56 @@
     if (hudEl) hudEl.classList.remove('open');
   }
 
+  function appendDialogueLog(speaker, text) {
+    if (!dialogueLogEl || !text) return;
+    var row = document.createElement('div');
+    row.className = 'ua-dlg-msg ' + (speaker === 'You' ? 'user' : 'bot');
+    row.innerHTML = '<strong>' + speaker + ':</strong> ' + String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    dialogueLogEl.appendChild(row);
+    while (dialogueLogEl.children.length > 16) dialogueLogEl.removeChild(dialogueLogEl.firstChild);
+    dialogueLogEl.scrollTop = dialogueLogEl.scrollHeight;
+  }
+
+  function openDialogueCard(open) {
+    if (!dialogueEl) return;
+    dialogueEl.classList.toggle('open', !!open);
+    updateDialogueUI();
+  }
+
+  function updateDialogueUI(customStatus) {
+    if (!dialogueStatusEl) return;
+    if (customStatus) {
+      dialogueStatusEl.textContent = customStatus;
+    } else if (recMode === 'dialogue' || recMode === 'standby') {
+      dialogueStatusEl.textContent = 'Listening for your voice...';
+    } else if (isSpeakingNow) {
+      dialogueStatusEl.textContent = 'Assistant speaking...';
+    } else if (state.dialogueMode) {
+      dialogueStatusEl.textContent = 'Voice dialogue ready (press Alt+V or Speak Now)';
+    } else {
+      dialogueStatusEl.textContent = 'Voice dialogue paused';
+    }
+    var speakNowBtn = document.getElementById('uaDlgSpeakBtn');
+    if (speakNowBtn) {
+      var live = (recMode === 'dialogue' || recMode === 'standby');
+      speakNowBtn.classList.toggle('is-live', live);
+      speakNowBtn.textContent = live ? 'Listening...' : 'Speak Now';
+    }
+  }
+
   function updateVoiceButtonsUI() {
-    var cmdActive = recMode === 'command';
+    var cmdActive = (recMode === 'dialogue' || recMode === 'standby');
     var dictActive = recMode === 'dictate';
     if (quickVoiceBtn) {
-      quickVoiceBtn.classList.toggle('is-live', cmdActive);
-      quickVoiceBtn.setAttribute('aria-pressed', cmdActive ? 'true' : 'false');
+      quickVoiceBtn.classList.toggle('is-live', cmdActive || state.dialogueMode);
+      quickVoiceBtn.setAttribute('aria-pressed', (cmdActive || state.dialogueMode) ? 'true' : 'false');
+      var qSp = quickVoiceBtn.querySelector('span');
+      if (qSp) qSp.textContent = cmdActive ? 'Listening...' : (state.dialogueMode ? 'Voice On' : 'Voice');
     }
     var panelVoiceBtn = document.getElementById('uaCmdBtn');
     if (panelVoiceBtn) {
-      panelVoiceBtn.classList.toggle('is-live', cmdActive);
-      panelVoiceBtn.textContent = cmdActive ? 'Stop Voice Commands' : 'Start Voice Commands (Alt+V)';
+      panelVoiceBtn.classList.toggle('is-live', cmdActive || state.dialogueMode);
+      panelVoiceBtn.textContent = (cmdActive || state.dialogueMode) ? 'Stop Voice Dialogue (Alt+V)' : 'Start Two-Way Voice Dialogue (Alt+V)';
     }
     var panelDictBtn = document.getElementById('uaDictateBtn');
     if (panelDictBtn) {
@@ -1008,6 +1312,7 @@
       fsBtns[j].setAttribute('aria-pressed', fon ? 'true' : 'false');
     }
     var toggles = [
+      ['uaTglAutoGreet', 'autoGreet'],
       ['uaTglScreenReader', 'screenReaderHover'],
       ['uaTglAutoReadAI', 'autoReadAI'],
       ['uaTglDyslexia', 'dyslexia'],
@@ -1032,11 +1337,74 @@
     var voices = window.speechSynthesis.getVoices() || [];
     if (!voices.length) return;
     var english = voices.filter(function (v) { return /^en/i.test(v.lang || ''); });
+    english.sort(function (a, b) { return scoreFemaleVoice(b) - scoreFemaleVoice(a); });
     var list = english.length ? english : voices.slice(0, 20);
-    sel.innerHTML = '<option value="">Auto (Best English Voice)</option>' + list.map(function (v) {
+    var bestAuto = pickFemaleVoice();
+    sel.innerHTML = '<option value="">Auto Female (' + (bestAuto ? bestAuto.name.slice(0, 28) : 'Default') + ')</option>' + list.map(function (v) {
       var s = (v.name === state.voiceName) ? ' selected' : '';
       return '<option value="' + v.name.replace(/"/g, '&quot;') + '"' + s + '>' + v.name + ' (' + v.lang + ')</option>';
     }).join('');
+  }
+
+  /* ---------------- Automatic Page-Load Female Voice Greeting ---------------- */
+  function runPageLoadGreeting() {
+    if (!state.autoGreet && !state.dialogueMode) return;
+
+    var alreadyGreeted = false;
+    try { alreadyGreeted = sessionStorage.getItem(GREET_SESSION_KEY) === '1'; } catch (e) { }
+
+    // If full Dialogue Mode is already ON across page navigation, announce the new page and resume listening!
+    if (state.dialogueMode) {
+      openDialogueCard(true);
+      var pageTitle = document.title ? document.title.split('|')[0].trim() : 'University of Lagos Library';
+      var arrivalMsg = 'You are now on ' + pageTitle + '. Say read page, read out commands, or tell me what you need.';
+      speak(arrivalMsg, {
+        listenAfter: true,
+        onBlocked: function () {
+          updateDialogueUI('Tap Speak Now or press Spacebar to resume voice dialogue.');
+        }
+      });
+      return;
+    }
+
+    // First arrival in this browser session: greet warmly in female voice and invite user to say "Listen"
+    if (!alreadyGreeted) {
+      var welcomePrompt =
+        'Welcome to the University of Lagos Main Library. ' +
+        'If you are a person with a disability or visually impaired, say Listen, or tap the Voice Assistant bar at the top of the screen to begin a hands-free voice conversation.';
+
+      function tryGreet(fromUserGesture) {
+        if (alreadyGreeted) return;
+        speak(welcomePrompt, {
+          logToDialogue: false,
+          onEnd: function () {
+            alreadyGreeted = true;
+            try { sessionStorage.setItem(GREET_SESSION_KEY, '1'); } catch (e) { }
+            if (fromUserGesture && SpeechRec) {
+              startVoiceListening('standby');
+            }
+          },
+          onBlocked: function () {
+            // Browser autoplay policy blocked audio before first user gesture:
+            // Show prominent accessible top bar & replay automatically on first tap/click on that bar
+            if (topBannerEl) topBannerEl.classList.add('ua-banner-highlight');
+          }
+        });
+      }
+
+      // Wait briefly for browser TTS voices (especially female voices) to finish loading
+      var greetedTriggered = false;
+      function triggerOnce() {
+        if (greetedTriggered) return;
+        greetedTriggered = true;
+        tryGreet(false);
+      }
+      if (synthSupported && (window.speechSynthesis.getVoices() || []).length > 0) {
+        setTimeout(triggerOnce, 350);
+      } else {
+        setTimeout(triggerOnce, 900);
+      }
+    }
   }
 
   function injectStyles() {
@@ -1044,6 +1412,15 @@
       '.ua-sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important;}',
       '.ua-skip-link{position:fixed;top:-90px;left:16px;z-index:10050;background:#6C0000;color:#fff;padding:12px 18px;border-radius:10px;font-family:"Inter",system-ui,sans-serif;font-size:14px;font-weight:700;text-decoration:none;border:2px solid #C59B27;box-shadow:0 10px 28px rgba(0,0,0,0.35);transition:top .15s ease;}',
       '.ua-skip-link:focus{top:14px;outline:3px solid #FFD400;outline-offset:2px;}',
+
+      /* Top Accessible Voice Assistance Ribbon */
+      '#ua-top-banner{background:#181210;color:#FAF4E4;border-bottom:1.5px solid #C59B27;padding:7px 16px;font-family:"Inter",system-ui,sans-serif;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;z-index:9900;position:relative;}',
+      '#ua-top-banner.ua-banner-hidden{display:none;}',
+      '#ua-top-banner strong{color:#F7E5AE;font-weight:600;}',
+      '.ua-tb-btn{background:#6C0000;color:#fff;border:1px solid #C59B27;border-radius:999px;padding:4px 12px;font-size:11.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}',
+      '.ua-tb-btn:hover{background:#8A0000;}',
+      '.ua-tb-btn.alt{background:transparent;color:#F7E5AE;border-color:rgba(247,229,174,0.45);}',
+      '.ua-tb-dismiss{background:none;border:none;color:rgba(255,255,255,0.65);font-size:16px;cursor:pointer;padding:0 6px;line-height:1;}',
 
       /* Text Scaling */
       'html.ua-fs-115{font-size:115%!important;}',
@@ -1067,7 +1444,7 @@
       'html.ua-hc-white button span,html.ua-hc-white .btn span{color:#000!important;}',
       'html.ua-hc-white input,html.ua-hc-white textarea,html.ua-hc-white select{background:#181818!important;color:#FFFFFF!important;border:2px solid #FFFFFF!important;}',
 
-      /* Warm Low-Glare Sepia & Monochrome */
+      /* Sepia & Monochrome */
       'html.ua-sepia body{filter:sepia(0.28) contrast(0.96);background:#F4ECD8!important;}',
       'html.ua-mono body{filter:grayscale(1) contrast(1.08);}',
 
@@ -1078,14 +1455,11 @@
       'html.ua-highlight-links a{text-decoration:underline!important;text-underline-offset:3px!important;font-weight:600!important;}',
       'html.ua-highlight-links :focus,html.ua-highlight-links :focus-visible{outline:3px solid #FFD400!important;outline-offset:3px!important;box-shadow:0 0 0 5px rgba(108,0,0,0.45)!important;}',
 
-      /* Pause Animations & Reduce Motion */
+      /* Pause Animations & Large Tap Targets */
       'html.ua-reduce-motion *,html.ua-reduce-motion *::before,html.ua-reduce-motion *::after{animation-duration:0.001ms!important;animation-iteration-count:1!important;transition-duration:0.001ms!important;scroll-behavior:auto!important;}',
       'html.ua-reduce-motion .cur,html.ua-reduce-motion .cur-dot{display:none!important;}',
-
-      /* Large Tap/Click Targets */
       'html.ua-large-targets a,html.ua-large-targets button,html.ua-large-targets input,html.ua-large-targets select{min-height:44px!important;}',
 
-      /* Spoken Paragraph Highlight */
       '.ua-speaking-focus{outline:3px solid #C59B27!important;outline-offset:4px!important;background:rgba(197,155,39,0.16)!important;border-radius:6px!important;}',
       '.ua-dictating-field{outline:3px solid #DC2626!important;box-shadow:0 0 0 5px rgba(220,38,38,0.22)!important;}',
 
@@ -1093,13 +1467,28 @@
       '#ua-reading-guide{position:fixed;left:0;right:0;height:46px;top:40vh;pointer-events:none;z-index:9980;display:none;border-top:2px solid #C59B27;border-bottom:2px solid #C59B27;background:rgba(197,155,39,0.12);box-shadow:0 0 0 9999px rgba(0,0,0,0.22);}',
       'html.ua-reading-guide-on #ua-reading-guide{display:block;}',
 
-      /* Floating Dock (Bottom-Left) */
+      /* Floating Launcher (Bottom-Left) */
       '#unilag-a11y-root{position:fixed;left:18px;bottom:20px;z-index:9995;font-family:"Inter",system-ui,-apple-system,sans-serif;display:flex;align-items:center;gap:8px;}',
       '#ua-fab,#ua-voice-fab{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:999px;background:#1C1613;color:#fff;border:1.5px solid #C59B27;box-shadow:0 10px 28px rgba(0,0,0,0.28);cursor:pointer;font-size:12.5px;font-weight:600;letter-spacing:0.01em;transition:transform .16s ease,background .16s ease;}',
       '#ua-fab:hover,#ua-voice-fab:hover{background:#6C0000;transform:translateY(-2px);}',
-      '#ua-voice-fab{background:#6C0000;padding:10px 13px;}',
+      '#ua-voice-fab{background:#6C0000;padding:10px 14px;}',
       '#ua-voice-fab.is-live{background:#DC2626!important;border-color:#FCA5A5!important;animation:uaPulse 1.2s infinite;}',
       '@keyframes uaPulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,0.55);}50%{box-shadow:0 0 0 10px rgba(220,38,38,0);}}',
+
+      /* Two-Way Voice Dialogue Card */
+      '#unilag-a11y-dialogue{position:fixed;left:18px;bottom:74px;width:min(390px,calc(100vw - 28px));max-height:min(70vh,520px);background:#14100E;color:#FAF4E4;border:2px solid #C59B27;border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,0.45);display:none;flex-direction:column;overflow:hidden;z-index:9997;font-family:"Inter",system-ui,sans-serif;}',
+      '#unilag-a11y-dialogue.open{display:flex;}',
+      '.ua-dlg-head{background:#6C0000;padding:12px 15px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1.5px solid #C59B27;}',
+      '.ua-dlg-head strong{font-family:"Instrument Serif",Georgia,serif;font-size:19px;font-weight:400;color:#fff;display:block;line-height:1.1;}',
+      '.ua-dlg-status{font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:#F7E5AE;display:block;margin-top:2px;}',
+      '.ua-dlg-log{padding:12px 14px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;max-height:230px;background:#1C1613;}',
+      '.ua-dlg-msg{font-size:12.5px;line-height:1.5;padding:8px 10px;border-radius:10px;}',
+      '.ua-dlg-msg.user{background:#6C0000;color:#fff;align-self:flex-end;max-width:88%;}',
+      '.ua-dlg-msg.bot{background:#2A211C;color:#FAF4E4;border:1px solid rgba(197,155,39,0.35);align-self:flex-start;max-width:94%;}',
+      '.ua-dlg-actions{padding:10px 14px;display:grid;grid-template-columns:1fr 1fr;gap:7px;background:#14100E;border-top:1px solid rgba(197,155,39,0.3);}',
+      '.ua-dlg-btn{padding:8px 10px;border-radius:9px;border:1px solid #C59B27;background:#261E1A;color:#F7E5AE;font-size:11.5px;font-weight:600;cursor:pointer;}',
+      '.ua-dlg-btn.primary{background:#6C0000;color:#fff;grid-column:span 2;}',
+      '.ua-dlg-btn.is-live{background:#DC2626!important;color:#fff!important;border-color:#FECACA!important;}',
 
       /* Live Voice HUD */
       '#unilag-a11y-hud{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:10020;background:#14100E;color:#fff;border:1.5px solid #C59B27;border-radius:999px;padding:10px 16px;display:none;align-items:center;gap:12px;max-width:min(92vw,620px);box-shadow:0 18px 42px rgba(0,0,0,0.4);font-family:"Inter",system-ui,sans-serif;font-size:13px;line-height:1.35;}',
@@ -1112,7 +1501,7 @@
       '#ua-float-mic.is-live{background:#DC2626!important;border-color:#FECACA!important;}',
 
       /* Accessibility Drawer Panel */
-      '#unilag-a11y-panel{position:fixed;left:18px;bottom:74px;width:min(385px,calc(100vw - 28px));max-height:min(78vh,660px);background:#FCFBF8;color:#1C1613;border:1.5px solid rgba(108,0,0,0.28);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,0.34);display:none;flex-direction:column;overflow:hidden;z-index:9996;font-family:"Inter",system-ui,sans-serif;}',
+      '#unilag-a11y-panel{position:fixed;left:18px;bottom:74px;width:min(385px,calc(100vw - 28px));max-height:min(78vh,660px);background:#FCFBF8;color:#1C1613;border:1.5px solid rgba(108,0,0,0.28);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,0.34);display:none;flex-direction:column;overflow:hidden;z-index:9998;font-family:"Inter",system-ui,sans-serif;}',
       '#unilag-a11y-panel.open{display:flex;}',
       '.ua-p-head{background:#6C0000;color:#fff;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:2px solid #C59B27;}',
       '.ua-p-head h2{margin:0;font-family:"Instrument Serif",Georgia,serif;font-size:21px;font-weight:400;line-height:1.1;color:#fff!important;}',
@@ -1139,11 +1528,7 @@
       '.ua-shortcuts{font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:#5a4f47;line-height:1.65;background:#F5EFE0;padding:8px 10px;border-radius:8px;}',
       '.ua-reset-btn{width:100%;padding:9px;border-radius:9px;background:#fff;color:#6C0000;border:1px solid rgba(108,0,0,0.35);font-size:12.5px;font-weight:600;cursor:pointer;}',
 
-      /* Preserve panel readability even inside high-contrast modes */
-      'html.ua-hc-yellow #unilag-a11y-panel,html.ua-hc-yellow #unilag-a11y-hud{background:#000!important;border:2px solid #FFE600!important;}',
-      'html.ua-hc-yellow .ua-chip.active,html.ua-hc-yellow .ua-act-btn{background:#FFE600!important;color:#000!important;}',
-
-      '@media(max-width:560px){#unilag-a11y-root{left:10px;bottom:14px;}#ua-fab span.ua-fab-txt{display:none;}#unilag-a11y-panel{left:10px;right:10px;width:auto;bottom:66px;}}'
+      '@media(max-width:560px){#unilag-a11y-root{left:10px;bottom:14px;}#ua-fab span.ua-fab-txt{display:none;}#unilag-a11y-panel,#unilag-a11y-dialogue{left:10px;right:10px;width:auto;bottom:66px;}}'
     ].join('\n');
 
     var st = document.createElement('style');
@@ -1154,6 +1539,7 @@
 
   function setPanelOpen(open) {
     if (!panelEl || !fabEl) return;
+    if (open && dialogueEl) dialogueEl.classList.remove('open');
     panelEl.classList.toggle('open', open);
     fabEl.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open) {
@@ -1182,18 +1568,52 @@
       document.body.insertBefore(skip, document.body.firstChild);
     }
 
-    // 2. Reading Guide Bar
+    // 2. Top Accessible Voice Assistant Bar (instant 1-click entry for visually impaired visitors)
+    topBannerEl = document.createElement('div');
+    topBannerEl.id = 'ua-top-banner';
+    topBannerEl.setAttribute('role', 'region');
+    topBannerEl.setAttribute('aria-label', 'Voice and Disability Accessibility Bar');
+    topBannerEl.innerHTML = [
+      '<span><strong>Accessibility &amp; Voice Assistant:</strong> Visually impaired or need hands-free access? Tap Start Voice Dialogue and say <strong>&ldquo;Listen&rdquo;</strong> or <strong>&ldquo;Read out commands&rdquo;</strong>.</span>',
+      '<button type="button" class="ua-tb-btn" id="uaTopStartVoice">Start Voice Dialogue (Alt+V)</button>',
+      '<button type="button" class="ua-tb-btn alt" id="uaTopReadCmds">Read Out Commands</button>',
+      '<button type="button" class="ua-tb-dismiss" id="uaTopDismiss" aria-label="Hide accessibility bar">&times;</button>'
+    ].join('');
+    if (document.body.firstChild) {
+      document.body.insertBefore(topBannerEl, document.body.firstChild.nextSibling);
+    } else {
+      document.body.appendChild(topBannerEl);
+    }
+    try {
+      if (sessionStorage.getItem('ua_top_bar_closed') === '1' && !state.dialogueMode) {
+        topBannerEl.classList.add('ua-banner-hidden');
+      }
+    } catch (e) { }
+    document.getElementById('uaTopStartVoice').addEventListener('click', function () {
+      activateFullDialogue(true);
+    });
+    document.getElementById('uaTopReadCmds').addEventListener('click', function () {
+      state.dialogueMode = true;
+      state.autoReadAI = true;
+      saveState();
+      applyAllSettings();
+      readOutAllCommands();
+    });
+    document.getElementById('uaTopDismiss').addEventListener('click', function () {
+      topBannerEl.classList.add('ua-banner-hidden');
+      try { sessionStorage.setItem('ua_top_bar_closed', '1'); } catch (e) { }
+    });
+
+    // 3. Reading Guide Ruler
     guideEl = document.createElement('div');
     guideEl.id = 'ua-reading-guide';
     guideEl.setAttribute('aria-hidden', 'true');
     document.body.appendChild(guideEl);
     window.addEventListener('mousemove', function (e) {
-      if (state.readingGuide && guideEl) {
-        guideEl.style.top = Math.max(0, e.clientY - 23) + 'px';
-      }
+      if (state.readingGuide && guideEl) guideEl.style.top = Math.max(0, e.clientY - 23) + 'px';
     }, { passive: true });
 
-    // 3. Live Voice Status HUD
+    // 4. Live Voice Status HUD
     hudEl = document.createElement('div');
     hudEl.id = 'unilag-a11y-hud';
     hudEl.setAttribute('role', 'status');
@@ -1206,7 +1626,45 @@
       stopSpeaking(false);
     });
 
-    // 4. Floating Launcher + Voice Quick-Button (Bottom-Left)
+    // 5. Two-Way Voice Dialogue Card
+    dialogueEl = document.createElement('div');
+    dialogueEl.id = 'unilag-a11y-dialogue';
+    dialogueEl.setAttribute('role', 'dialog');
+    dialogueEl.setAttribute('aria-label', 'UNILAG Library Voice Dialogue Assistant');
+    dialogueEl.innerHTML = [
+      '<div class="ua-dlg-head">',
+      '  <div><strong>UNILAG Voice Assistant</strong><span class="ua-dlg-status" id="uaDlgStatus">Ready</span></div>',
+      '  <button type="button" class="ua-p-close" id="uaDlgClose" aria-label="Minimize voice dialogue">&times;</button>',
+      '</div>',
+      '<div class="ua-dlg-log" id="uaDlgLog" aria-live="polite">',
+      '  <div class="ua-dlg-msg bot"><strong>Assistant:</strong> Say <strong>&ldquo;Listen&rdquo;</strong> or <strong>&ldquo;Read out commands&rdquo;</strong> to hear every command and what it does.</div>',
+      '</div>',
+      '<div class="ua-dlg-actions">',
+      '  <button type="button" class="ua-dlg-btn primary" id="uaDlgSpeakBtn">Speak Now</button>',
+      '  <button type="button" class="ua-dlg-btn" id="uaDlgCmdsBtn">Read Out Commands</button>',
+      '  <button type="button" class="ua-dlg-btn" id="uaDlgReadPageBtn">Read This Page</button>',
+      '  <button type="button" class="ua-dlg-btn" id="uaDlgViBtn">Visually Impaired Mode</button>',
+      '  <button type="button" class="ua-dlg-btn" id="uaDlgEndBtn">End Dialogue</button>',
+      '</div>'
+    ].join('\n');
+    document.body.appendChild(dialogueEl);
+    dialogueStatusEl = document.getElementById('uaDlgStatus');
+    dialogueLogEl = document.getElementById('uaDlgLog');
+
+    document.getElementById('uaDlgClose').addEventListener('click', function () { openDialogueCard(false); });
+    document.getElementById('uaDlgSpeakBtn').addEventListener('click', function () {
+      if (recMode === 'dialogue' || recMode === 'standby') stopListening(false);
+      else startVoiceListening('dialogue');
+    });
+    document.getElementById('uaDlgCmdsBtn').addEventListener('click', function () { readOutAllCommands(); });
+    document.getElementById('uaDlgReadPageBtn').addEventListener('click', function () { readPageAloud(); });
+    document.getElementById('uaDlgViBtn').addEventListener('click', function () { enableVisuallyImpairedPreset(); });
+    document.getElementById('uaDlgEndBtn').addEventListener('click', function () {
+      deactivateDialogue(true);
+      openDialogueCard(false);
+    });
+
+    // 6. Floating Launcher + Voice Quick-Button (Bottom-Left)
     var root = document.createElement('div');
     root.id = 'unilag-a11y-root';
     root.innerHTML = [
@@ -1214,44 +1672,46 @@
       '  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#C59B27" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="4.5" r="2"/><path d="M4 9.5h16"/><path d="M12 9.5v5"/><path d="M8.5 21l3.5-6.5L15.5 21"/></svg>',
       '  <span class="ua-fab-txt">Accessibility</span>',
       '</button>',
-      '<button type="button" id="ua-voice-fab" aria-pressed="false" aria-label="Start Voice Commands (Alt+V)" title="Voice Commands: navigate, search, read page (Alt+V)">',
+      '<button type="button" id="ua-voice-fab" aria-pressed="false" aria-label="Start Two-Way Voice Dialogue (Alt+V)" title="Two-Way Voice Dialogue Assistant (Alt+V)">',
       '  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>',
       '  <span>Voice</span>',
       '</button>'
     ].join('');
     document.body.appendChild(root);
 
-    // 5. Accessibility & Voice Control Panel
+    // 7. Accessibility & Voice Control Panel
     panelEl = document.createElement('div');
     panelEl.id = 'unilag-a11y-panel';
     panelEl.setAttribute('role', 'dialog');
     panelEl.setAttribute('aria-label', 'UNILAG Library Accessibility and Voice Controls');
     panelEl.innerHTML = [
       '<div class="ua-p-head">',
-      '  <div><h2>Accessibility &amp; Voice</h2><small>Visually Impaired &amp; Inclusive Suite</small></div>',
+      '  <div><h2>Accessibility &amp; Voice</h2><small>Female Voice Dialogue &amp; Inclusive Suite</small></div>',
       '  <button type="button" class="ua-p-close" id="uaClosePanel" aria-label="Close accessibility panel">&times;</button>',
       '</div>',
       '<div class="ua-p-body">',
       '  <div class="ua-sec">',
       '    <button type="button" class="ua-preset-btn" id="uaViPresetBtn">',
       '      Visually Impaired Quick Mode (1-Click)',
-      '      <span>AAA Yellow-on-Black, 130% text, focus narration &amp; auto-spoken AI replies</span>',
+      '      <span>AAA Yellow-on-Black, 130% text, focus narration &amp; two-way voice dialogue</span>',
       '    </button>',
       '  </div>',
       '  <div class="ua-sec">',
-      '    <p class="ua-sec-title">Voice Recognition, Typing &amp; Screen Reader</p>',
+      '    <p class="ua-sec-title">Voice Dialogue, Typing &amp; Screen Reader</p>',
       '    <div class="ua-act-grid">',
-      '      <button type="button" class="ua-act-btn" id="uaCmdBtn">Start Voice Commands (Alt+V)</button>',
+      '      <button type="button" class="ua-act-btn" id="uaCmdBtn">Start Two-Way Voice Dialogue (Alt+V)</button>',
+      '      <button type="button" class="ua-act-btn alt" id="uaListCmdsBtn">Read Out All Voice Commands</button>',
       '      <button type="button" class="ua-act-btn alt" id="uaDictateBtn">Voice Type Active Field (Alt+D)</button>',
       '      <button type="button" class="ua-act-btn alt" id="uaReadBtn">Read Page Aloud (Alt+R)</button>',
       '    </div>',
+      '    <label class="ua-tgl-row"><span>Spoken welcome greeting on page load</span><input type="checkbox" id="uaTglAutoGreet"></label>',
       '    <label class="ua-tgl-row"><span>Speak links, buttons &amp; headings on focus/hover</span><input type="checkbox" id="uaTglScreenReader"></label>',
-      '    <label class="ua-tgl-row"><span>Auto-read Ogbon AI answers aloud</span><input type="checkbox" id="uaTglAutoReadAI"></label>',
+      '    <label class="ua-tgl-row"><span>Auto-read Ogbon AI answers &amp; listen back</span><input type="checkbox" id="uaTglAutoReadAI"></label>',
       '    <div class="ua-sel-row">',
-      '      <label>Speech Speed<select id="uaRateSelect"><option value="0.75">0.75x (Slower)</option><option value="1">1.0x (Normal)</option><option value="1.25">1.25x (Faster)</option><option value="1.5">1.5x (Fast)</option></select></label>',
+      '      <label>Speech Speed<select id="uaRateSelect"><option value="0.75">0.75x (Slower)</option><option value="0.98">1.0x (Natural)</option><option value="1.2">1.2x (Faster)</option><option value="1.45">1.45x (Fast)</option></select></label>',
       '      <label>Recognition Accent<select id="uaLangSelect"><option value="en-NG">English (Nigeria)</option><option value="en-GB">English (UK)</option><option value="en-US">English (US)</option></select></label>',
       '    </div>',
-      '    <label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5a4f47;font-weight:600">Reader Voice<select id="uaVoiceSelect" style="padding:7px 8px;border-radius:8px;border:1px solid rgba(28,22,19,0.24);background:#fff;color:#1C1613;font-size:12px"><option value="">Auto (Best English Voice)</option></select></label>',
+      '    <label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5a4f47;font-weight:600">Reader Voice (Female Priority)<select id="uaVoiceSelect" style="padding:7px 8px;border-radius:8px;border:1px solid rgba(28,22,19,0.24);background:#fff;color:#1C1613;font-size:12px"><option value="">Auto Female Voice</option></select></label>',
       '  </div>',
       '  <div class="ua-sec">',
       '    <p class="ua-sec-title">Visual Contrast &amp; Color Modes</p>',
@@ -1282,7 +1742,7 @@
       '  </div>',
       '  <div class="ua-sec">',
       '    <p class="ua-sec-title">Keyboard Shortcuts</p>',
-      '    <div class="ua-shortcuts">Alt+A: Panel &bull; Alt+V: Voice Cmds &bull; Alt+D: Voice Type<br>Alt+R: Read Page &bull; Alt+S / Esc: Stop Speech</div>',
+      '    <div class="ua-shortcuts">Alt+A: Panel &bull; Alt+V: Voice Dialogue &bull; Alt+D: Voice Type<br>Alt+R: Read Page &bull; Alt+S / Esc: Stop Speech</div>',
       '    <button type="button" class="ua-reset-btn" id="uaResetBtn">Reset All Accessibility Settings</button>',
       '  </div>',
       '</div>'
@@ -1297,22 +1757,25 @@
     document.getElementById('uaClosePanel').addEventListener('click', function () { setPanelOpen(false); });
     document.getElementById('uaViPresetBtn').addEventListener('click', function () { enableVisuallyImpairedPreset(); });
     document.getElementById('uaCmdBtn').addEventListener('click', function () { toggleVoiceCommands(); });
+    document.getElementById('uaListCmdsBtn').addEventListener('click', function () {
+      setPanelOpen(false);
+      state.dialogueMode = true;
+      saveState();
+      readOutAllCommands();
+    });
     document.getElementById('uaDictateBtn').addEventListener('click', function () { startDictation(floatMicField); });
     document.getElementById('uaReadBtn').addEventListener('click', function () { readPageAloud(); });
     document.getElementById('uaResetBtn').addEventListener('click', function () { resetAllSettings(); });
 
     Array.prototype.forEach.call(panelEl.querySelectorAll('[data-ua-contrast]'), function (btn) {
-      btn.addEventListener('click', function () {
-        setSetting('contrast', btn.getAttribute('data-ua-contrast'));
-      });
+      btn.addEventListener('click', function () { setSetting('contrast', btn.getAttribute('data-ua-contrast')); });
     });
     Array.prototype.forEach.call(panelEl.querySelectorAll('[data-ua-fs]'), function (btn) {
-      btn.addEventListener('click', function () {
-        setSetting('fontScale', Number(btn.getAttribute('data-ua-fs')));
-      });
+      btn.addEventListener('click', function () { setSetting('fontScale', Number(btn.getAttribute('data-ua-fs'))); });
     });
 
     var toggleMap = [
+      ['uaTglAutoGreet', 'autoGreet'],
       ['uaTglScreenReader', 'screenReaderHover'],
       ['uaTglAutoReadAI', 'autoReadAI'],
       ['uaTglDyslexia', 'dyslexia'],
@@ -1327,7 +1790,7 @@
     });
 
     document.getElementById('uaRateSelect').addEventListener('change', function (e) {
-      setSetting('speechRate', parseFloat(e.target.value) || 1.0);
+      setSetting('speechRate', parseFloat(e.target.value) || 0.98);
     });
     document.getElementById('uaLangSelect').addEventListener('change', function (e) {
       setSetting('speechLang', e.target.value || 'en-NG');
@@ -1342,6 +1805,7 @@
     populateVoicesDropdown();
     setupUniversalDictationHelper();
     applyAllSettings();
+    updateVoiceButtonsUI();
 
     // Hover & Focus screen reader narration
     document.addEventListener('focusin', function (e) { handleHoverOrFocus(e.target); });
@@ -1351,7 +1815,7 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
         if (recMode) stopListening(false);
-        if (isReadingPage || (synthSupported && window.speechSynthesis.speaking)) stopSpeaking(false);
+        if (isReadingPage || isSpeakingNow) stopSpeaking(false);
         if (panelEl.classList.contains('open')) setPanelOpen(false);
         return;
       }
@@ -1375,6 +1839,9 @@
         stopListening(false);
       }
     });
+
+    // Launch female-voice page-load greeting / continuous dialogue resume
+    runPageLoadGreeting();
   }
 
   // Expose Public API for Ogbon AI, Ogbon Widget, and accessibility.html
@@ -1383,8 +1850,22 @@
     closePanel: function () { setPanelOpen(false); },
     togglePanel: function () { setPanelOpen(!panelEl || !panelEl.classList.contains('open')); },
     enableVisuallyImpairedPreset: enableVisuallyImpairedPreset,
+    activateFullDialogue: activateFullDialogue,
+    deactivateDialogue: deactivateDialogue,
+    readOutAllCommands: readOutAllCommands,
+    summarizeCurrentPage: summarizeCurrentPage,
     resetAll: resetAllSettings,
     speak: speak,
+    speakAIReply: function (replyText) {
+      if (!state.autoReadAI && !state.dialogueMode) return;
+      speak(replyText, {
+        onEnd: function () {
+          if (state.dialogueMode && !isNavigatingAway) {
+            speak('Would you like to ask a follow-up question or say another command?', { listenAfter: true });
+          }
+        }
+      });
+    },
     stopSpeaking: stopSpeaking,
     readPageAloud: readPageAloud,
     toggleVoiceCommands: toggleVoiceCommands,
@@ -1392,7 +1873,8 @@
     stopListening: stopListening,
     setSetting: setSetting,
     getState: function () { return Object.assign({}, state); },
-    isAutoReadAI: function () { return !!state.autoReadAI; },
+    isAutoReadAI: function () { return !!(state.autoReadAI || state.dialogueMode); },
+    isDialogueMode: function () { return !!state.dialogueMode; },
     supportsVoiceRecognition: function () { return !!SpeechRec; },
     supportsSpeechSynthesis: function () { return !!synthSupported; }
   };

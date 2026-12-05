@@ -457,7 +457,11 @@
       });
       saveState();
       if (window.UNILAG_A11Y && window.UNILAG_A11Y.isAutoReadAI()) {
-        window.UNILAG_A11Y.speak(finalData.reply_markdown || streamedText);
+        if (typeof window.UNILAG_A11Y.speakAIReply === 'function') {
+          window.UNILAG_A11Y.speakAIReply(finalData.reply_markdown || streamedText);
+        } else {
+          window.UNILAG_A11Y.speak(finalData.reply_markdown || streamedText);
+        }
       }
     } catch (err) {
       state.messages.push({
