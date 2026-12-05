@@ -761,6 +761,9 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         elif parsed.path == '/api/cms':
             params = urllib.parse.parse_qs(parsed.query)
             page = params.get('page', [''])[0].strip()
+            if page and not re.match(r'^[a-zA-Z0-9._-]{1,64}$', page):
+                self.send_json({'error': 'Invalid page parameter.'}, status=400)
+                return
             cms_data = load_cms()
             if page:
                 sections = cms_data.get('pages', {}).get(page, [])
@@ -1270,8 +1273,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             action = body.get('action')
             section = body.get('section')
             
-            if not page:
-                self.send_json({'error': 'Page parameter required'}, status=400)
+            if not page or not re.match(r'^[a-zA-Z0-9._-]{1,64}$', str(page)):
+                self.send_json({'error': 'Valid page parameter required'}, status=400)
                 return
                 
             cms_data.setdefault('pages', {})
