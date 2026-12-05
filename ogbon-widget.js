@@ -160,6 +160,11 @@
     '.ogw-input:focus{border-color:#6C0000;}',
     '.ogw-send{background:#6C0000;color:#fff;border:none;border-radius:10px;padding:0 14px;height:38px;font-size:12.5px;font-weight:600;cursor:pointer;}',
     '.ogw-send:disabled{opacity:0.55;cursor:not-allowed;}',
+    '.ogw-mic{background:#F5EFE0;color:#6C0000;border:1.5px solid rgba(197,155,39,0.7);border-radius:10px;width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;}',
+    '.ogw-mic:hover{background:#6C0000;color:#fff;border-color:#6C0000;}',
+    '.ogw-mic.is-live{background:#DC2626!important;color:#fff!important;border-color:#DC2626!important;}',
+    '.ogw-read{background:#fff;color:#6C0000;border:1px solid rgba(108,0,0,0.3);border-radius:999px;padding:2px 8px;font-family:"IBM Plex Mono",monospace;font-size:9.5px;font-weight:600;cursor:pointer;}',
+    '.ogw-read:hover{background:#6C0000;color:#fff;}',
     '@media(max-width:560px){#ogbon-panel{right:10px;left:10px;width:auto;bottom:124px;}#ogbon-widget-root{right:12px;bottom:68px;}}'
   ].join('\n');
   document.head.appendChild(style);
@@ -188,7 +193,8 @@
     '  </div>',
     '  <div class="ogw-body" id="ogwBody"></div>',
     '  <form class="ogw-foot" id="ogwForm">',
-    '    <textarea class="ogw-input" id="ogwInput" rows="1" placeholder="Ask Ogbon anything about study, research, journals, or library rules..."></textarea>',
+    '    <textarea class="ogw-input" id="ogwInput" rows="1" data-has-inline-mic="1" aria-label="Ask Ogbon AI" placeholder="Type or click mic to speak to Ogbon..."></textarea>',
+    '    <button type="button" class="ogw-mic" id="ogwMic" aria-label="Speak question using voice typing" aria-pressed="false" title="Voice Type (Alt+D)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg></button>',
     '    <button type="submit" class="ogw-send" id="ogwSend">Ask</button>',
     '  </form>',
     '</div>',
@@ -290,16 +296,15 @@
       return;
     }
     var html = [];
-    state.messages.forEach(function (m) {
+    state.messages.forEach(function (m, idx) {
       if (m.role === 'user') {
         html.push('<div class="ogw-msg user">' + escapeHtml(m.content) + '</div>');
       } else {
-        var toolsHtml = '';
-        if (m.tools && m.tools.length) {
-          toolsHtml = '<div class="ogw-tools">' + m.tools.map(function (t) {
-            return '<span class="ogw-tool">' + escapeHtml(TOOL_LABELS[t] || t) + '</span>';
-          }).join('') + '</div>';
-        }
+        var toolPills = (m.tools || []).map(function (t) {
+          return '<span class="ogw-tool">' + escapeHtml(TOOL_LABELS[t] || t) + '</span>';
+        }).join('');
+        var readBtn = '<button type="button" class="ogw-read" data-read-idx="' + idx + '" aria-label="Read reply aloud">Read Aloud</button>';
+        var toolsHtml = '<div class="ogw-tools">' + readBtn + toolPills + '</div>';
         html.push('<div class="ogw-msg bot">' + (m.html || '<p>' + escapeHtml(m.content) + '</p>') + toolsHtml + '</div>');
       }
     });
@@ -451,6 +456,9 @@
         tools: finalData.tools_used || []
       });
       saveState();
+      if (window.UNILAG_A11Y && window.UNILAG_A11Y.isAutoReadAI()) {
+        window.UNILAG_A11Y.speak(finalData.reply_markdown || streamedText);
+      }
     } catch (err) {
       state.messages.push({
         role: 'assistant',
@@ -488,12 +496,51 @@
   });
 
   bodyEl.addEventListener('click', function (e) {
+    var readBtn = e.target.closest('.ogw-read');
+    if (readBtn) {
+      var ridx = parseInt(readBtn.getAttribute('data-read-idx'), 10);
+      var msgObj = state.messages[ridx];
+      if (msgObj && window.UNILAG_A11Y) {
+        if (readBtn.getAttribute('data-speaking') === '1') {
+          window.UNILAG_A11Y.stopSpeaking(false);
+          readBtn.setAttribute('data-speaking', '0');
+          readBtn.textContent = 'Read Aloud';
+        } else {
+          readBtn.setAttribute('data-speaking', '1');
+          readBtn.textContent = 'Stop';
+          window.UNILAG_A11Y.speak(msgObj.content || '', {
+            onEnd: function () {
+              readBtn.setAttribute('data-speaking', '0');
+              readBtn.textContent = 'Read Aloud';
+            }
+          });
+        }
+      }
+      return;
+    }
     var starter = e.target.closest('.ogw-starter');
     if (!starter) return;
     var m = starter.getAttribute('data-m');
     if (m) { state.mode = m; syncModeUI(); }
     askOgbon(starter.getAttribute('data-q'));
   });
+
+  var micBtn = document.getElementById('ogwMic');
+  if (micBtn) {
+    micBtn.addEventListener('click', function () {
+      if (!window.UNILAG_A11Y) return;
+      window.UNILAG_A11Y.startDictation(inputEl, {
+        onStart: function () {
+          micBtn.classList.add('is-live');
+          micBtn.setAttribute('aria-pressed', 'true');
+        },
+        onStop: function () {
+          micBtn.classList.remove('is-live');
+          micBtn.setAttribute('aria-pressed', 'false');
+        }
+      });
+    });
+  }
 
   formEl.addEventListener('submit', function (e) { e.preventDefault(); askOgbon(inputEl.value); });
   inputEl.addEventListener('keydown', function (e) {

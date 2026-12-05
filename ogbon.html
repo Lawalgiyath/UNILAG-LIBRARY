@@ -773,6 +773,77 @@
       cursor: not-allowed;
     }
 
+    .og-mic-btn {
+      background: #F5EFE0;
+      color: #6C0000;
+      border: 1.5px solid rgba(197, 155, 39, 0.7);
+      border-radius: 12px;
+      width: 46px;
+      height: 46px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background .15s ease, color .15s ease;
+    }
+
+    .og-mic-btn:hover {
+      background: #6C0000;
+      color: #fff;
+      border-color: #6C0000;
+    }
+
+    .og-mic-btn.is-live {
+      background: #DC2626 !important;
+      color: #fff !important;
+      border-color: #DC2626 !important;
+    }
+
+    .og-read-btn {
+      background: #fff;
+      color: #6C0000;
+      border: 1px solid rgba(108, 0, 0, 0.28);
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .og-read-btn:hover {
+      background: #6C0000;
+      color: #fff;
+    }
+
+    .og-top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .og-voice-auto-btn {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      border: 1px solid rgba(247, 229, 174, 0.45);
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .og-voice-auto-btn.active {
+      background: #C59B27;
+      color: #1C1613;
+      border-color: #C59B27;
+    }
+
     @media(max-width:960px) {
       .og-shell {
         grid-template-columns: 1fr;
@@ -1060,10 +1131,13 @@
             <div class="og-chat-top">
               <div class="og-chat-top-title">
                 <div class="og-crest-badge" aria-hidden="true">
-                  <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M3 18.5V7.5c0-.8.6-1.4 1.4-1.5 2.4-.2 5 .5 7.6 2.2 2.6-1.7 5.2-2.4 7.6-2.2.8.1 1.4.7 1.4 1.5v11c0 .8-.7 1.4-1.5 1.4-2.3-.1-4.8.5-7.5 2.1-2.7-1.6-5.2-2.2-7.5-2.1-.8 0-1.5-.6-1.5-1.4z" />
+                  <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path
+                      d="M3 18.5V7.5c0-.8.6-1.4 1.4-1.5 2.4-.2 5 .5 7.6 2.2 2.6-1.7 5.2-2.4 7.6-2.2.8.1 1.4.7 1.4 1.5v11c0 .8-.7 1.4-1.5 1.4-2.3-.1-4.8.5-7.5 2.1-2.7-1.6-5.2-2.2-7.5-2.1-.8 0-1.5-.6-1.5-1.4z" />
                     <path d="M12 8.2V22" />
-                    <path d="M12 1.6l1.1 2.5 2.5 1.1-2.5 1.1L12 8.8l-1.1-2.5-2.5-1.1 2.5-1.1L12 1.6z" fill="#C59B27" stroke="#C59B27" stroke-width="0.6" />
+                    <path d="M12 1.6l1.1 2.5 2.5 1.1-2.5 1.1L12 8.8l-1.1-2.5-2.5-1.1 2.5-1.1L12 1.6z" fill="#C59B27"
+                      stroke="#C59B27" stroke-width="0.6" />
                   </svg>
                 </div>
                 <div>
@@ -1071,14 +1145,25 @@
                   <p id="ogActiveModeLabel">Active mode: All-in-One Agent</p>
                 </div>
               </div>
-              <button type="button" class="og-clear-btn" id="ogClearBtn">+ New Chat</button>
+              <div class="og-top-actions">
+                <button type="button" class="og-voice-auto-btn" id="ogAutoSpeakBtn" aria-pressed="false" title="Automatically read every Ogbon AI reply aloud">Voice Replies: Off</button>
+                <button type="button" class="og-clear-btn" id="ogClearBtn">+ New Chat</button>
+              </div>
             </div>
 
-            <div class="og-thread" id="ogThread"></div>
+            <div class="og-thread" id="ogThread" aria-live="polite"></div>
 
             <form class="og-composer" id="ogComposer">
-              <textarea id="ogInput" rows="1"
-                placeholder="Ask a study question, request a worked diagram, check library rules, or find where to publish..."></textarea>
+              <textarea id="ogInput" rows="1" data-has-inline-mic="1" aria-label="Ask Ogbon AI a question"
+                placeholder="Type or click the microphone to speak your question..."></textarea>
+              <button type="button" class="og-mic-btn" id="ogMicBtn" aria-label="Speak your question using voice typing" aria-pressed="false" title="Voice Type Question (Alt+D)">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="2" width="6" height="11" rx="3" />
+                  <path d="M5 10a7 7 0 0 0 14 0" />
+                  <line x1="12" y1="17" x2="12" y2="22" />
+                  <line x1="8" y1="22" x2="16" y2="22" />
+                </svg>
+              </button>
               <button type="submit" class="og-send-btn" id="ogSendBtn">Send</button>
             </form>
           </div>
@@ -1393,19 +1478,17 @@
         }
 
         var blocks = [];
-        state.messages.forEach(function (m) {
+        state.messages.forEach(function (m, idx) {
           if (m.role === 'user') {
             blocks.push('<div class="og-msg user">' + escapeHtml(m.content) + '</div>');
             return;
           }
-          var toolsHtml = '';
-          if ((m.tools && m.tools.length) || m.elapsed_ms) {
-            var pills = (m.tools || []).map(function (t) {
-              return '<span class="og-tool-pill">' + escapeHtml(TOOL_NAMES[t] || t) + '</span>';
-            }).join('');
-            var timing = m.elapsed_ms ? '<span class="og-time-pill">' + (m.elapsed_ms / 1000).toFixed(2) + 's</span>' : '';
-            toolsHtml = '<div class="og-meta-bar">' + pills + timing + '</div>';
-          }
+          var pills = (m.tools || []).map(function (t) {
+            return '<span class="og-tool-pill">' + escapeHtml(TOOL_NAMES[t] || t) + '</span>';
+          }).join('');
+          var timing = m.elapsed_ms ? '<span class="og-time-pill">' + (m.elapsed_ms / 1000).toFixed(2) + 's</span>' : '';
+          var readBtnHtml = '<button type="button" class="og-read-btn" data-read-idx="' + idx + '" aria-label="Read this answer aloud">Read Aloud</button>';
+          var toolsHtml = '<div class="og-meta-bar">' + readBtnHtml + pills + timing + '</div>';
           var srcHtml = '';
           if (m.sources && m.sources.length) {
             srcHtml = '<div class="og-sources">' + m.sources.map(function (s) {
@@ -1563,6 +1646,9 @@
             elapsed_ms: finalData.elapsed_ms || 0
           });
           persistChatLocally();
+          if (window.UNILAG_A11Y && window.UNILAG_A11Y.isAutoReadAI()) {
+            window.UNILAG_A11Y.speak(finalData.reply_markdown || streamedText);
+          }
         } catch (err) {
           state.messages.push({
             role: 'assistant',
@@ -1630,6 +1716,32 @@
       });
 
       threadEl.addEventListener('click', function (e) {
+        var readBtn = e.target.closest('.og-read-btn');
+        if (readBtn) {
+          var ridx = parseInt(readBtn.getAttribute('data-read-idx'), 10);
+          var msgObj = state.messages[ridx];
+          if (msgObj && window.UNILAG_A11Y) {
+            if (readBtn.getAttribute('data-speaking') === '1') {
+              window.UNILAG_A11Y.stopSpeaking(false);
+              readBtn.setAttribute('data-speaking', '0');
+              readBtn.textContent = 'Read Aloud';
+            } else {
+              Array.prototype.forEach.call(threadEl.querySelectorAll('.og-read-btn'), function (b) {
+                b.setAttribute('data-speaking', '0');
+                b.textContent = 'Read Aloud';
+              });
+              readBtn.setAttribute('data-speaking', '1');
+              readBtn.textContent = 'Stop Audio';
+              window.UNILAG_A11Y.speak(msgObj.content || '', {
+                onEnd: function () {
+                  readBtn.setAttribute('data-speaking', '0');
+                  readBtn.textContent = 'Read Aloud';
+                }
+              });
+            }
+          }
+          return;
+        }
         var starter = e.target.closest('.og-prompt-chip');
         if (starter) {
           var m = starter.getAttribute('data-m');
@@ -1640,6 +1752,45 @@
         var follow = e.target.closest('.og-followup');
         if (follow) sendQuery(follow.getAttribute('data-q'));
       });
+
+      var micBtn = document.getElementById('ogMicBtn');
+      var autoSpeakBtn = document.getElementById('ogAutoSpeakBtn');
+      function syncAutoSpeakBtn() {
+        if (!autoSpeakBtn) return;
+        var on = !!(window.UNILAG_A11Y && window.UNILAG_A11Y.isAutoReadAI());
+        autoSpeakBtn.classList.toggle('active', on);
+        autoSpeakBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        autoSpeakBtn.textContent = on ? 'Voice Replies: On' : 'Voice Replies: Off';
+      }
+      if (autoSpeakBtn) {
+        autoSpeakBtn.addEventListener('click', function () {
+          if (!window.UNILAG_A11Y) return;
+          var next = !window.UNILAG_A11Y.isAutoReadAI();
+          window.UNILAG_A11Y.setSetting('autoReadAI', next);
+          syncAutoSpeakBtn();
+          if (next) window.UNILAG_A11Y.speak('Automatic voice replies enabled for Ogbon AI.');
+          else window.UNILAG_A11Y.stopSpeaking(false);
+        });
+      }
+      window.addEventListener('unilag-a11y-changed', syncAutoSpeakBtn);
+      window.addEventListener('load', syncAutoSpeakBtn);
+      setTimeout(syncAutoSpeakBtn, 350);
+
+      if (micBtn) {
+        micBtn.addEventListener('click', function () {
+          if (!window.UNILAG_A11Y) return;
+          window.UNILAG_A11Y.startDictation(inputEl, {
+            onStart: function () {
+              micBtn.classList.add('is-live');
+              micBtn.setAttribute('aria-pressed', 'true');
+            },
+            onStop: function () {
+              micBtn.classList.remove('is-live');
+              micBtn.setAttribute('aria-pressed', 'false');
+            }
+          });
+        });
+      }
 
       composerEl.addEventListener('submit', function (e) {
         e.preventDefault();
@@ -1722,6 +1873,14 @@
       syncModeUI();
       renderHistoryList();
       renderThread();
+
+      // Auto-submit ?q=... when invoked via Voice Command ("Ask Ogbon ...")
+      try {
+        var urlQ = new URLSearchParams(window.location.search).get('q');
+        if (urlQ && urlQ.trim()) {
+          setTimeout(function () { sendQuery(urlQ.trim()); }, 250);
+        }
+      } catch (e) { }
     });
   </script>
 </body>

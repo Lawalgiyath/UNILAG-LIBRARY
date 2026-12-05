@@ -469,4 +469,13 @@
   window.addEventListener("DOMContentLoaded", checkInitialReveals);
   window.addEventListener("load", checkInitialReveals);
   checkInitialReveals();
+
+  /* ---------------- universal accessibility & voice suite ---------------- */
+  if (!document.getElementById("unilag-a11y-script") && !window.UNILAG_A11Y) {
+    const a11yScript = document.createElement("script");
+    a11yScript.id = "unilag-a11y-script";
+    a11yScript.src = "accessibility.js";
+    a11yScript.defer = true;
+    document.head.appendChild(a11yScript);
+  }
 })();

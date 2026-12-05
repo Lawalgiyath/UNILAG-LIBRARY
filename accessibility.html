@@ -147,8 +147,67 @@
     <div class="crumbs mono"><a href="index.html">Home</a><i></i><span>Accessibility</span></div>
     <h1 class="display">Accessibility<br>&amp; <em class="ital ox">inclusion</em>.</h1>
     <div class="ph-sub">
-      <p class="lede" data-reveal>The University Library renders inclusive library services to users with disabilities.</p>
-      <div class="mono" data-reveal style="color:var(--ink-50);display:flex;gap:22px;flex-wrap:wrap"><span>11 Provisions</span><span>Visually Impaired Resource Centre</span></div>
+      <p class="lede" data-reveal>The University Library renders inclusive physical and digital library services to users with disabilities, including built-in voice navigation, voice typing, screen narration, and AAA visual modes across every page.</p>
+      <div class="mono" data-reveal style="color:var(--ink-50);display:flex;gap:22px;flex-wrap:wrap"><span>11 Physical Provisions</span><span>Voice Recognition &amp; Typing</span><span>Visually Impaired Resource Centre</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" style="background:var(--bone);padding-top:clamp(26px,3.2vw,44px);padding-bottom:clamp(26px,3.2vw,44px)">
+  <div class="wrap">
+    <div class="mono" style="color:var(--oxblood);margin-bottom:10px">Interactive Digital Assistive Suite (WCAG 2.1 AA+ / AAA)</div>
+    <h2 style="font-family:var(--serif);font-size:clamp(1.8rem,3vw,2.6rem);font-weight:400;line-height:1.1;margin:0 0 12px">Built-in Voice &amp; Visually Impaired Controls</h2>
+    <p class="small" style="max-width:68ch;margin-bottom:20px">Available on every page of the UNILAG Library portal via the bottom-left <strong>Accessibility</strong> and <strong>Voice</strong> buttons. All preferences save automatically across pages.</p>
+
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:26px">
+      <button type="button" class="btn btn--sm" onclick="window.UNILAG_A11Y && window.UNILAG_A11Y.enableVisuallyImpairedPreset()">Enable Visually Impaired Quick Mode</button>
+      <button type="button" class="btn btn--sm btn--ghost" onclick="window.UNILAG_A11Y && window.UNILAG_A11Y.toggleVoiceCommands()">Start Voice Navigation (Alt+V)</button>
+      <button type="button" class="btn btn--sm btn--ghost" onclick="window.UNILAG_A11Y && window.UNILAG_A11Y.readPageAloud()">Read This Page Aloud (Alt+R)</button>
+      <button type="button" class="btn btn--sm btn--ghost" onclick="window.UNILAG_A11Y && window.UNILAG_A11Y.openPanel()">Open Full Controls (Alt+A)</button>
+      <a class="btn btn--sm btn--ghost" href="ogbon.html">Speak with &#7884;gb&#7885;&#769;n AI</a>
+    </div>
+
+    <div class="grid-3" style="gap:18px;margin-bottom:26px">
+      <div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px">
+        <div class="mono" style="color:var(--oxblood);margin-bottom:6px">01 / VOICE NAVIGATION</div>
+        <h3 style="font-family:var(--serif);font-size:1.3rem;margin:0 0 6px">Hands-Free Commands</h3>
+        <p class="small" style="margin:0">Navigate pages, search the OPAC catalogue, scroll, switch contrast, or ask &#7884;gb&#7885;&#769;n AI completely hands-free with Nigerian, UK, or US English recognition.</p>
+      </div>
+      <div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px">
+        <div class="mono" style="color:var(--oxblood);margin-bottom:6px">02 / VOICE TYPING</div>
+        <h3 style="font-family:var(--serif);font-size:1.3rem;margin:0 0 6px">Dictate Into Any Box</h3>
+        <p class="small" style="margin:0">Focus any search box, contact form, booking modal, or &#7884;gb&#7885;&#769;n AI prompt and press <strong>Alt+D</strong> (or tap the microphone button) to type by voice with audio confirmation chimes.</p>
+      </div>
+      <div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px">
+        <div class="mono" style="color:var(--oxblood);margin-bottom:6px">03 / VISUALLY IMPAIRED</div>
+        <h3 style="font-family:var(--serif);font-size:1.3rem;margin:0 0 6px">Screen Narration &amp; AAA Contrast</h3>
+        <p class="small" style="margin:0">Built-in page reader with active sentence highlighting, focus/hover announcements, automatic spoken AI replies, Yellow-on-Black AAA contrast, 150% text scaling, and dyslexia spacing.</p>
+      </div>
+    </div>
+
+    <div class="grid-2" style="gap:20px;align-items:start">
+      <div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px">
+        <div class="mono" style="color:var(--oxblood);margin-bottom:10px">Sample Voice Commands (Press Alt+V)</div>
+        <ul class="small" style="margin:0;padding-left:18px;line-height:1.8">
+          <li><strong>&ldquo;Open catalogue&rdquo; / &ldquo;Open databases&rdquo; / &ldquo;Open Ogbon AI&rdquo;</strong> - Navigate directly to any section.</li>
+          <li><strong>&ldquo;Search for constitutional law&rdquo;</strong> - Searches the UNILAG OPAC catalogue immediately.</li>
+          <li><strong>&ldquo;Ask Ogbon how to borrow a book&rdquo;</strong> - Sends your spoken question straight to &#7884;gb&#7885;&#769;n AI.</li>
+          <li><strong>&ldquo;Read page&rdquo; / &ldquo;Pause&rdquo; / &ldquo;Stop reading&rdquo;</strong> - Control the built-in screen narrator.</li>
+          <li><strong>&ldquo;Visually impaired mode&rdquo; / &ldquo;High contrast&rdquo; / &ldquo;Bigger text&rdquo;</strong> - Adjust visual accessibility instantly.</li>
+          <li><strong>&ldquo;What can I say?&rdquo;</strong> - Reads the full voice command guide aloud.</li>
+        </ul>
+      </div>
+      <div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px">
+        <div class="mono" style="color:var(--oxblood);margin-bottom:10px">Universal Keyboard Shortcuts</div>
+        <ul class="small" style="margin:0;padding-left:18px;line-height:1.8">
+          <li><strong>Tab</strong> (from top of page) - Reveal <em>Skip to main content</em> link for screen readers.</li>
+          <li><strong>Alt + A</strong> - Open or close the Accessibility &amp; Voice Control panel.</li>
+          <li><strong>Alt + V</strong> - Start or stop Hands-Free Voice Commands.</li>
+          <li><strong>Alt + D</strong> - Start or stop Voice Typing (dictation) in the active text or search box.</li>
+          <li><strong>Alt + R</strong> - Start or stop Reading the Current Page Aloud.</li>
+          <li><strong>Alt + S</strong> or <strong>Escape</strong> - Stop all speech and close active overlays immediately.</li>
+        </ul>
+      </div>
     </div>
   </div>
 </section>
