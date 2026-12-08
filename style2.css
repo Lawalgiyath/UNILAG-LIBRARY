@@ -2074,6 +2074,7 @@ body {
   text-transform: none;
   font-weight: 400;
   height: 36px;
+  z-index: 260;
 }
 
 .topbar .tb-l,
@@ -2082,8 +2083,9 @@ body {
 }
 
 /* Fix double-dot glitch next to live library hours */
-.topbar .tb-l .dot {
-  display: none;
+.topbar .tb-l .dot,
+[data-status]::before {
+  display: none !important;
 }
 
 .topbar [data-status] {
@@ -2094,12 +2096,6 @@ body {
   border: 0;
   padding: 0;
   gap: 6px;
-}
-
-[data-status]::before {
-  animation: none !important;
-  width: 6px;
-  height: 6px;
 }
 
 .brand .bw b {
