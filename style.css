@@ -951,11 +951,11 @@ body.menu-open .drawer {
   background: currentColor
 }
 
-/* ---------- reveal primitives ---------- */
+/* ---------- reveal primitives (always visible - no invisible scroll traps) ---------- */
 [data-reveal] {
-  opacity: 0;
-  transform: translateY(28px);
-  transition: opacity .95s var(--ease), transform .95s var(--ease)
+  opacity: 1;
+  transform: none;
+  transition: opacity .35s var(--ease), transform .35s var(--ease)
 }
 
 [data-reveal].in {
@@ -964,25 +964,23 @@ body.menu-open .drawer {
 }
 
 [data-reveal="mask"] {
-  clip-path: inset(0 0 100% 0);
+  clip-path: none;
   opacity: 1;
   transform: none;
-  transition: clip-path 1.05s var(--ease-io)
 }
 
 [data-reveal="mask"].in {
-  clip-path: inset(0 0 0 0)
+  clip-path: none
 }
 
 .line-mask {
   display: block;
-  overflow: hidden
+  overflow: visible
 }
 
 .line-mask>span {
   display: block;
-  transform: translateY(105%);
-  transition: transform 1.1s var(--ease-io)
+  transform: none;
 }
 
 .in>.line-mask>span,
