@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style2.css">
   <style>
     .legal-wrap { padding: clamp(38px, 5vw, 72px) 0 84px; background: var(--bone, #FAF7F0); }
     .legal-card { max-width: 880px; margin: 0 auto; background: #fff; border: 1px solid rgba(108, 0, 0, 0.14); border-radius: 16px; padding: clamp(24px, 4vw, 48px); box-shadow: 0 18px 46px rgba(24, 15, 10, 0.06); }
@@ -22,8 +23,10 @@
     .legal-box { background: #FAF7F0; border-left: 3px solid #6C0000; padding: 14px 18px; border-radius: 8px; margin: 16px 0; font-size: 13.8px; color: #2b2119; }
     .legal-actions { margin-top: 28px; display: flex; gap: 12px; flex-wrap: wrap; }
     .legal-actions a { display: inline-block; padding: 10px 18px; border-radius: 10px; text-decoration: none; font-size: 13.5px; font-weight: 600; }
-    .la-primary { background: #6C0000; color: #fff; }
-    .la-ghost { border: 1px solid rgba(108, 0, 0, 0.3); color: #6C0000; background: #fff; }
+    .la-primary { background: #6C0000; color: #fff; transition: background 150ms ease; }
+    .la-primary:hover { background: #4E0000; color: #fff; }
+    .la-ghost { border: 1px solid rgba(108, 0, 0, 0.3); color: #6C0000; background: #fff; transition: background 150ms ease, border-color 150ms ease; }
+    .la-ghost:hover { background: #EDE5D6; border-color: #6C0000; color: #6C0000; }
   </style>
 </head>
 <body data-page="privacy">

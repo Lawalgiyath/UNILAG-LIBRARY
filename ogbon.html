@@ -828,20 +828,26 @@
     }
 
     .og-voice-auto-btn {
-      background: rgba(255, 255, 255, 0.14);
-      color: #fff;
-      border: 1px solid rgba(247, 229, 174, 0.45);
-      border-radius: 8px;
-      padding: 7px 11px;
+      background: #fff;
+      color: #2c2520;
+      border: 1px solid rgba(28, 22, 19, 0.18);
+      border-radius: 9px;
+      padding: 7px 13px;
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 500;
       cursor: pointer;
+      transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+    }
+
+    .og-voice-auto-btn:hover {
+      border-color: #6C0000;
+      color: #6C0000;
     }
 
     .og-voice-auto-btn.active {
-      background: #C59B27;
-      color: #1C1613;
-      border-color: #C59B27;
+      background: #6C0000;
+      color: #fff;
+      border-color: #6C0000;
     }
 
     @media(max-width:960px) {
@@ -1035,7 +1041,7 @@
     <section class="phero" style="padding-bottom:clamp(18px,2.4vw,30px)">
       <div class="wrap">
         <div class="crumbs mono"><a href="index.html">Home</a><i></i><span>&#7884;gb&#7885;&#769;n AI</span></div>
-        <h1 class="display">Ask <em class="ital ox">&#7884;gb&#7885;&#769;n</em>.</h1>
+        <h1 class="display">Ask <em class="ital ox">&#7884;gb&#7885;&#769;n</em></h1>
         <div class="ph-sub">
           <p class="lede" data-reveal>The University of Lagos Library&rsquo;s intelligent research, study, and
             publishing companion - with worked equations, visual diagrams, live UNILAG theses &amp; OPAC search,
@@ -1183,7 +1189,7 @@
             </div>
           </div>
           <p>The academic hub of the University of Lagos, the University of First Choice and the Nation&rsquo;s Pride.
-            Built to support cutting-edge research, teaching excellence, and global innovation.</p>
+            Supporting original research, teaching, and scholarship across all faculties.</p>
         </div>
         <div>
           <h5>Visit</h5>
