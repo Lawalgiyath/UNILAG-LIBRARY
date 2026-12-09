@@ -2521,15 +2521,19 @@ body {
   gap: 16px;
 }
 
-.q-item {
+.q-item,
+.q-item:first-child,
+.q-item:last-child {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 12px;
-  padding: 20px 22px;
+  padding: 22px 24px;
   transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
 }
 
-.q-item:hover {
+.q-item:hover,
+.q-item:first-child:hover,
+.q-item:last-child:hover {
   border-color: var(--oxblood);
   box-shadow: 0 6px 20px rgba(31, 27, 22, 0.06);
   background: var(--surface);
@@ -2584,7 +2588,8 @@ body {
   margin-bottom: 20px;
 }
 
-.stabs button {
+.stabs button,
+.stabs button:last-child {
   font-family: var(--sans);
   font-size: 14px;
   font-weight: 500;
