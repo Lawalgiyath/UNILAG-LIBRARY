@@ -2399,13 +2399,14 @@ body {
 .hero-task-link {
   display: inline-flex;
   align-items: center;
-  padding: 5px 11px;
+  padding: 5px 10px;
   border-radius: 6px;
-  background: rgba(246, 242, 233, 0.12);
-  border: 1px solid rgba(246, 242, 233, 0.24);
+  background: rgba(246, 242, 233, 0.16);
+  border: 1px solid rgba(246, 242, 233, 0.34);
   color: var(--surface);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
   transition: background 150ms var(--ease), border-color 150ms var(--ease);
 }
 
@@ -2791,8 +2792,8 @@ table th {
 }
 
 .topbar {
-  background: #5C000C;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  background: #1B1713;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .tb-socials {
@@ -2822,21 +2823,45 @@ table th {
   height: 13px;
 }
 
-/* Brighter, Richer Maroon Hero (Never Bare, Sunlit Photo + 2-Column Composition) */
+/* Brighter, More Transparent Maroon Hero + Larger Standalone Arched VC Portrait */
 .hero--bg.hero--maroon {
-  min-height: clamp(470px, 68vh, 640px);
-  padding-top: 34px;
-  padding-bottom: clamp(32px, 4vw, 48px);
+  min-height: clamp(500px, 72vh, 680px);
+  padding-top: 38px;
+  padding-bottom: clamp(36px, 4.5vw, 56px);
 }
 
 .hero--bg.hero--maroon .hero-bg img {
-  filter: brightness(1.08) contrast(1.04) saturate(1.08);
+  filter: brightness(1.12) contrast(1.03) saturate(1.06);
 }
 
 .hero--bg.hero--maroon::after {
   background:
-    linear-gradient(100deg, rgba(108, 0, 14, 0.86) 0%, rgba(122, 0, 16, 0.62) 48%, rgba(84, 8, 18, 0.34) 100%),
-    linear-gradient(180deg, rgba(108, 0, 14, 0.18) 0%, rgba(56, 4, 12, 0.44) 100%);
+    linear-gradient(100deg, rgba(108, 0, 14, 0.56) 0%, rgba(122, 0, 16, 0.34) 50%, rgba(56, 6, 12, 0.12) 100%),
+    linear-gradient(180deg, rgba(70, 0, 10, 0.08) 0%, rgba(36, 4, 8, 0.36) 100%);
+}
+
+.hero--bg.hero--maroon h1,
+.hero--bg.hero--maroon .hero-lead,
+.hero--bg.hero--maroon .hero-meta {
+  text-shadow: 0 2px 14px rgba(24, 4, 8, 0.42);
+}
+
+.hero-plate.hero-plate--lg {
+  bottom: 92px;
+  width: clamp(220px, 21vw, 290px);
+}
+
+.hero-plate.hero-plate--lg .arch {
+  border-radius: 150px 150px 10px 10px;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 18px 42px rgba(20, 4, 8, 0.34);
+}
+
+.hero-plate.hero-plate--lg .hp-tag {
+  font-size: 13px;
+  font-weight: 600;
+  color: #FFFFFF;
+  text-shadow: 0 2px 10px rgba(18, 4, 8, 0.65);
 }
 
 .hero-grid {
@@ -3047,7 +3072,7 @@ table th {
 }
 
 .dm-track {
-  gap: 16px;
+  gap: clamp(28px, 3.6vw, 52px);
   padding: 6px 0 6px;
 }
 
@@ -3056,25 +3081,25 @@ table th {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 168px;
-  height: 68px;
-  padding: 10px 20px;
-  background: #FFFFFF;
-  border: 1px solid rgba(31, 27, 22, 0.14);
-  border-radius: 10px;
+  min-width: 148px;
+  height: 58px;
+  padding: 6px 14px;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 8px;
   opacity: 1 !important;
   filter: none !important;
   overflow: hidden;
-  box-shadow: 0 2px 8px rgba(31, 27, 22, 0.04);
-  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+  box-shadow: none !important;
+  transition: transform 180ms ease;
 }
 
 .dm-item img {
   height: 36px;
-  max-width: 142px;
+  max-width: 146px;
   width: auto;
   object-fit: contain;
-  filter: contrast(1.06) saturate(1.1) !important;
+  filter: contrast(1.08) saturate(1.12) !important;
   opacity: 1 !important;
   transition: opacity 180ms ease, transform 180ms ease;
 }
@@ -3085,12 +3110,13 @@ table th {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(122, 0, 16, 0.93);
+  background: rgba(122, 0, 16, 0.94);
   color: #FFFFFF;
   font-family: var(--sans);
   font-size: 12.5px;
   font-weight: 600;
   letter-spacing: 0.01em;
+  border-radius: 8px;
   opacity: 0;
   transition: opacity 180ms ease;
   padding: 0 12px;
@@ -3098,13 +3124,86 @@ table th {
 }
 
 .dm-item:hover {
-  border-color: var(--oxblood);
-  box-shadow: 0 8px 20px rgba(122, 0, 16, 0.14);
   transform: translateY(-2px);
 }
 
 .dm-item:hover .dm-cta {
   opacity: 1;
+}
+
+/* Properly Padded Faculty Library Cards + Symbolic Discipline Icons (Zero Border Collision) */
+.fac-card {
+  padding: 16px 18px 20px !important;
+  display: flex;
+  flex-direction: column;
+}
+
+.fac-card .arch {
+  border-radius: 9px;
+  margin-bottom: 14px;
+}
+
+.fac-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.fac-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: #FAF3F4;
+  border: 1px solid rgba(122, 0, 16, 0.18);
+  color: var(--oxblood);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.fac-ico svg {
+  width: 18px;
+  height: 18px;
+}
+
+.fac-card:hover .fac-ico {
+  background: var(--oxblood);
+  color: #FFFFFF;
+  border-color: var(--oxblood);
+}
+
+.fac-card .f-no {
+  margin: 0 !important;
+}
+
+.fac-card h3 {
+  margin: 4px 0 6px !important;
+}
+
+.fac-card .f-lib {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--oxblood);
+  margin-bottom: 10px;
+}
+
+.fac-card .f-meta {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+/* Ensure news cards also have generous internal breathing room */
+.n-card {
+  padding: 16px 18px 20px !important;
+}
+
+.n-card .arch {
+  border-radius: 8px;
 }
 
 /* Full-color database logos on databases.html too */
