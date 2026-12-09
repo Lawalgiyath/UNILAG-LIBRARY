@@ -795,6 +795,17 @@
         Security Sentinel <span class="tab-badge" id="sentinelPendingBadge"
           style="background:#B91C1C;color:#fff">0</span>
       </button>
+      <button class="tab-btn" onclick="switchTab('socials')" id="tabSocialsBtn">
+        <svg class="tab-ico" viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" fill="none"
+          stroke-width="2">
+          <circle cx="18" cy="5" r="3" />
+          <circle cx="6" cy="12" r="3" />
+          <circle cx="18" cy="19" r="3" />
+          <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+          <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+        </svg>
+        Social Media Accounts
+      </button>
     </div>
 
     <!-- PANEL 1: MULTIMEDIA STUDIO BOOKINGS -->
@@ -1102,6 +1113,22 @@ DJ igpublish.com</pre>
           <button onclick="sendAdminEmail()" class="btn-submit" id="admMailBtn"
             style="width:auto;padding:10px 22px">Send Email via library@unilag.edu.ng &rarr;</button>
           <div id="admMailStatus" style="margin-top:12px;font-size:0.86rem;font-weight:600"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PANEL 8B: SOCIAL MEDIA ACCOUNTS MANAGER -->
+    <div class="panel" id="panelSocials">
+      <div class="data-card" style="max-width:860px">
+        <div class="mono" style="color:var(--oxblood);font-size:0.72rem;letter-spacing:0.14em;margin-bottom:6px">OFFICIAL CHANNELS &amp; HANDLES</div>
+        <h3 style="font-family:var(--serif);font-size:1.7rem;margin-bottom:8px">Social Media Accounts Manager</h3>
+        <p style="font-size:0.88rem;color:rgba(13,11,10,0.72);margin-bottom:18px;line-height:1.55">
+          Manage the official UNILAG Library social media URLs and handles shown in the website topbar, homepage hero card, and footer across all 37 pages. Changes sync immediately without editing code.
+        </p>
+        <div id="socialAccountsForm" style="display:grid;gap:14px"></div>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px">
+          <button type="button" onclick="saveSocialAccountsManager()" id="saveSocialsBtn" class="btn-submit" style="width:auto;padding:10px 22px">Save Social Media Links</button>
+          <span id="socialsStatus" style="font-size:0.85rem;font-weight:600"></span>
         </div>
       </div>
     </div>
@@ -1415,6 +1442,10 @@ DJ igpublish.com</pre>
         document.getElementById('tabSentinelBtn').classList.add('active');
         document.getElementById('panelSentinel').classList.add('active');
         loadSecuritySentinel();
+      } else if (tab === 'socials') {
+        document.getElementById('tabSocialsBtn').classList.add('active');
+        document.getElementById('panelSocials').classList.add('active');
+        loadSocialAccountsManager();
       }
     }
 
@@ -2510,6 +2541,86 @@ DJ igpublish.com</pre>
       } finally {
         btn.disabled = false;
         btn.textContent = 'Run Advisory AI Threat Audit';
+      }
+    }
+
+    const SOCIAL_PLATFORMS = [
+      { key: 'instagram', label: 'Instagram', placeholderUrl: 'https://instagram.com/library.unilag', placeholderHandle: '@library.unilag' },
+      { key: 'twitter', label: 'X (Twitter)', placeholderUrl: 'https://x.com/unilaglibrary', placeholderHandle: '@unilaglibrary' },
+      { key: 'facebook', label: 'Facebook', placeholderUrl: 'https://www.facebook.com/...', placeholderHandle: 'UNILAG Library' },
+      { key: 'youtube', label: 'YouTube', placeholderUrl: 'https://www.youtube.com/@UnilagLibrary', placeholderHandle: '@UnilagLibrary' },
+      { key: 'tiktok', label: 'TikTok', placeholderUrl: 'https://tiktok.com/@unilaglibrary', placeholderHandle: '@unilaglibrary' },
+      { key: 'linktree', label: 'Official Linktree Hub', placeholderUrl: 'https://linktr.ee/UniversityofLagosLibrary', placeholderHandle: 'UniversityofLagosLibrary' }
+    ];
+
+    async function loadSocialAccountsManager() {
+      const box = document.getElementById('socialAccountsForm');
+      const status = document.getElementById('socialsStatus');
+      if (!box) return;
+      box.innerHTML = '<div style="font-size:0.86rem;color:#666">Loading official social media links...</div>';
+      status.textContent = '';
+      try {
+        const res = await fetch('/api/social-links');
+        const data = await res.json();
+        const accounts = (data && data.accounts) || {};
+        box.innerHTML = SOCIAL_PLATFORMS.map(p => {
+          const cur = accounts[p.key] || {};
+          const url = cur.url || '';
+          const handle = cur.handle || '';
+          return `
+            <div style="border:1px solid rgba(13,11,10,0.12);border-radius:10px;padding:14px;background:#FAF8F4">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap">
+                <strong style="color:#6C0000;font-size:0.92rem">${escapeHtml(p.label)}</strong>
+                ${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" style="font-size:0.78rem;color:#6C0000;text-decoration:underline">Open Profile &rarr;</a>` : ''}
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 2fr;gap:10px">
+                <div>
+                  <label style="display:block;font-size:0.72rem;text-transform:uppercase;color:#666;margin-bottom:4px">Handle / Display Name</label>
+                  <input type="text" id="soc_handle_${p.key}" value="${escapeHtml(handle)}" placeholder="${escapeHtml(p.placeholderHandle)}" style="width:100%;padding:8px 10px;border:1px solid #d5cfc2;border-radius:7px;background:#fff">
+                </div>
+                <div>
+                  <label style="display:block;font-size:0.72rem;text-transform:uppercase;color:#666;margin-bottom:4px">Official Profile URL (https://...)</label>
+                  <input type="url" id="soc_url_${p.key}" value="${escapeHtml(url)}" placeholder="${escapeHtml(p.placeholderUrl)}" style="width:100%;padding:8px 10px;border:1px solid #d5cfc2;border-radius:7px;background:#fff">
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (e) {
+        box.innerHTML = '<div style="color:#b91c1c">Unable to load social links: ' + escapeHtml(e.message) + '</div>';
+      }
+    }
+
+    async function saveSocialAccountsManager() {
+      const btn = document.getElementById('saveSocialsBtn');
+      const status = document.getElementById('socialsStatus');
+      const accounts = {};
+      SOCIAL_PLATFORMS.forEach(p => {
+        accounts[p.key] = {
+          label: p.label,
+          handle: (document.getElementById('soc_handle_' + p.key)?.value || '').trim(),
+          url: (document.getElementById('soc_url_' + p.key)?.value || '').trim()
+        };
+      });
+      btn.disabled = true;
+      status.style.color = '#555';
+      status.textContent = 'Saving...';
+      try {
+        const res = await fetch('/api/social-links', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ accounts })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Save failed');
+        status.style.color = '#15803d';
+        status.textContent = 'Saved! Updated across all 37 portal pages.';
+        loadSocialAccountsManager();
+      } catch (e) {
+        status.style.color = '#b91c1c';
+        status.textContent = 'Error: ' + e.message;
+      } finally {
+        btn.disabled = false;
       }
     }
 

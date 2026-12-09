@@ -798,6 +798,30 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'total': 0, 'notices': []})
             return
 
+        # 8B. OFFICIAL SOCIAL MEDIA ACCOUNTS API (GET)
+        elif parsed.path == '/api/social-links':
+            social_file = os.path.join(DIRECTORY, 'data', 'social_links.json')
+            defaults = {
+                'instagram': {'label': 'Instagram', 'handle': '@library.unilag', 'url': 'https://instagram.com/library.unilag'},
+                'twitter': {'label': 'X (Twitter)', 'handle': '@unilaglibrary', 'url': 'https://x.com/unilaglibrary'},
+                'facebook': {'label': 'Facebook', 'handle': 'UNILAG Library', 'url': 'https://www.facebook.com/share/1RQCL7saHX/?mibextid=wwXIfr'},
+                'youtube': {'label': 'YouTube', 'handle': '@UnilagLibrary', 'url': 'https://www.youtube.com/@UnilagLibrary'},
+                'tiktok': {'label': 'TikTok', 'handle': '@unilaglibrary', 'url': 'https://tiktok.com/@unilaglibrary'},
+                'linktree': {'label': 'Linktree Hub', 'handle': 'UniversityofLagosLibrary', 'url': 'https://linktr.ee/UniversityofLagosLibrary'}
+            }
+            if os.path.exists(social_file):
+                try:
+                    with open(social_file, 'r', encoding='utf-8') as f:
+                        saved = json.load(f)
+                    if isinstance(saved, dict):
+                        for k, v in saved.items():
+                            if k in defaults and isinstance(v, dict):
+                                defaults[k].update(v)
+                except Exception:
+                    pass
+            self.send_json({'accounts': defaults})
+            return
+
         # 9. CONTACT MESSAGES & INQUIRIES API (GET - requires Staff Admin)
         elif parsed.path in ['/api/contact', '/api/messages']:
             if not self._require_admin():
@@ -1311,6 +1335,40 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 return
                 
             self.send_json({'error': 'Invalid action'}, status=400)
+            return
+
+        # 7B. SOCIAL MEDIA ACCOUNTS UPDATE API (POST - requires Staff Admin)
+        elif parsed.path == '/api/social-links':
+            if not self._require_admin():
+                return
+            try:
+                content_length = int(self.headers.get('Content-Length', 0))
+                raw_body = self.rfile.read(min(content_length, 32768))
+                payload = json.loads(raw_body.decode('utf-8'))
+            except Exception:
+                self.send_json({'error': 'Invalid JSON payload'}, status=400)
+                return
+            accounts = payload.get('accounts') if isinstance(payload, dict) else None
+            if not isinstance(accounts, dict):
+                self.send_json({'error': 'accounts object required'}, status=400)
+                return
+            allowed_keys = ('instagram', 'twitter', 'facebook', 'youtube', 'tiktok', 'linktree')
+            cleaned = {}
+            for k in allowed_keys:
+                entry = accounts.get(k)
+                if isinstance(entry, dict):
+                    url = str(entry.get('url', '')).strip()
+                    handle = str(entry.get('handle', '')).strip()[:80]
+                    label = str(entry.get('label', k.title())).strip()[:60]
+                    if url and not re.match(r'^https?://[^\s<>"\']{4,400}$', url, re.I):
+                        self.send_json({'error': f'Invalid URL for {k}. Must start with https:// or http://'}, status=400)
+                        return
+                    cleaned[k] = {'label': label, 'handle': handle, 'url': url}
+            social_file = os.path.join(DIRECTORY, 'data', 'social_links.json')
+            os.makedirs(os.path.dirname(social_file), exist_ok=True)
+            with open(social_file, 'w', encoding='utf-8') as f:
+                json.dump(cleaned, f, indent=2)
+            self.send_json({'success': True, 'accounts': cleaned})
             return
 
         # 8. OPAC RECENT ON-DEMAND REFRESH (POST)

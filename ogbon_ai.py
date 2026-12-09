@@ -76,13 +76,16 @@ KNOWLEDGE_BASE = [
             'short loan', 'circulation', 'check out', 'pickup', 'collect'
         ],
         'content': (
-            'How to Borrow a Book at UNILAG Main Library: '
-            'Step 1 (Library Registration): Register with Readers Services on the Ground Floor using your valid '
-            'UNILAG Student/Staff ID Card and current course registration slip to activate borrowing privileges. '
-            'Step 2 (Find or Reserve the Book): Search the UNILAG Catalogue / OPAC (search.html) to get the book '
-            'Call Number and shelf location, or reserve it online for 48-hour hold-shelf pickup. '
+            'How to Borrow a Book & Get a Library Card at UNILAG Main Library: '
+            'Step 1 (In-Person Library Card Issuance): Physical Library Cards are issued ONLY in person at the '
+            'University Library (Circulation Desk at the Main Library, Faculty of Education Library, or College of '
+            'Medicine Library). Online portal sign-in grants digital portal and database access only, not a physical '
+            'borrower card. Bring your valid UNILAG Student/Staff ID Card and current course registration slip to '
+            'register and collect your Library Card. '
+            'Step 2 (Find the Book on OPAC): Search the UNILAG OPAC (search.html) to get the book Call Number and '
+            'shelf location, or reserve it online for 48-hour hold-shelf pickup. '
             'Step 3 (Pick Up & Check Out): Locate the book on the stacks (or request Reserved texts at the counter) '
-            'and present it with your UNILAG ID / Library Card at the Circulation Desk (Ground Floor) to check it out. '
+            'and present it with your physical Library Card at the Circulation Desk (Ground Floor) to check it out. '
             'Step 4 (Return & Limits): Undergraduates may borrow up to 4 books for 14 days (2 weeks); '
             'Postgraduates, Academic Staff, and Senior Administrative Staff may borrow up to 10 books for 28 days (4 weeks). '
             'Reserved / Short-Loan texts are restricted to in-library use or 2-hour/overnight loan. '
@@ -139,11 +142,11 @@ KNOWLEDGE_BASE = [
             'technical services', 'readers services', 'systems', 'digital services', '1968'
         ],
         'content': (
-            'The University Library operates four core divisions: Collection Development, Technical Services, '
-            'Readers Services, and Systems & Digital Services. The Gandhi Memorial Research Library '
-            '(opened October 2, 1968; see archives.html) houses Africana collections, rare books, UNILAG '
-            'theses and dissertations, government publications, and special archival manuscripts for '
-            'postgraduate and faculty researchers.'
+            'The University Library operates four core divisions (departments.html): Readers Services (7 sections), '
+            'Technical Services (5 sections: Acquisitions, Cataloguing, Serials, Gift and Exchange, and Bindery), '
+            'Research & Bibliographic Services (Gandhi Memorial Research Library, opened October 2, 1968; see archives.html), '
+            'and the Automation Unit. The Gandhi Library houses Africana collections, rare books, UNILAG theses and '
+            'dissertations, government publications, and special archival manuscripts for postgraduate and faculty researchers.'
         )
     },
     {
@@ -178,11 +181,12 @@ KNOWLEDGE_BASE = [
             'off campus', 'off-campus', 'login', 'password', 'ebook', 'oer', 'ajol', 'doaj'
         ],
         'content': (
-            'UNILAG provides access to 15+ major scholarly databases (databases.html): Scopus, ScienceDirect, '
-            'JSTOR, EBSCOhost, ProQuest, Research4Life (HINARI, AGORA, OARE, ARDI, GOALI), HeinOnline, '
-            'LexisNexis, IEEE Xplore, Emerald Insight, SpringerLink, Wiley Online Library, Taylor & Francis, '
-            'AJOL, and DOAJ. iGLibrary e-books can be accessed on campus or remotely via institutional credentials '
-            'provided by the Systems & Digital Services Unit (help.html or library@unilag.edu.ng).'
+            'UNILAG Library provides licensed access to major scholarly databases (databases.html), including '
+            'ScienceDirect, JSTOR, ProQuest, Research4Life (HINARI, AGORA, OARE, ARDI, GOALI), HeinOnline, '
+            'Emerald Insight, iG Publishing (iGLibrary), ASME, Brill, Springer Nature, and more. '
+            'Subscribed databases are accessible within the UNILAG campus IP network, or via Library Login '
+            '(login.html) for verified UNILAG patrons. Research4Life credentials are issued by the Automation Unit '
+            '(help.html or library@unilag.edu.ng).'
         )
     },
     {
@@ -537,30 +541,84 @@ def tool_search_accredited_journals(query, catalog_loader=None, faculty='', quar
     return out
 
 
+def _clean_book_query(query):
+    """Strip conversational wrappers like 'books in philosophy' -> 'philosophy' for accurate OPAC lookup."""
+    q = re.sub(r'\s+', ' ', (query or '').strip())
+    q = re.sub(
+        r'^(?:please\s+)?(?:can\s+you\s+)?(?:find|search|show|give|list|recommend|suggest|get)\s+(?:me\s+)?',
+        '', q, flags=re.IGNORECASE
+    )
+    q = re.sub(
+        r'^(?:some\s+|good\s+|best\s+|recommended\s+|available\s+|unilag\s+|library\s+)*'
+        r'(?:textbooks?|books?|materials?|reading\s+lists?|titles?|works?)\s+'
+        r'(?:in|on|about|for|regarding|related\s+to|covering)\s+',
+        '', q, flags=re.IGNORECASE
+    )
+    q = re.sub(r'\s+(?:in|at)\s+(?:the\s+)?(?:unilag\s+)?library\??$', '', q, flags=re.IGNORECASE)
+    q = q.strip(' ?.!,"\'')
+    return q or re.sub(r'\s+', ' ', (query or '').strip())
+
+
 def tool_search_unilag_catalogue(query, opac_fn=None, limit=6):
-    """Search UNILAG Main Library OPAC physical books and ebooks."""
-    clean_q = re.sub(r'\s+', ' ', (query or '').strip())
-    if not clean_q or not opac_fn:
+    """Search UNILAG Main Library OPAC physical books and ebooks, with reliable OpenLibrary fallback."""
+    clean_q = _clean_book_query(query)
+    if not clean_q:
         return []
+    items = []
+    # 1. Try live UNILAG NewGenLib OPAC (Anywhere, then Subject if empty)
+    if opac_fn:
+        for idx_mode in ('Anywhere', 'Subject'):
+            try:
+                res = opac_fn(clean_q, idx_mode, int(limit))
+                if isinstance(res, dict) and res.get('results'):
+                    for b in (res.get('results') or [])[:limit]:
+                        if _is_safe_text(b.get('title', ''), b.get('author', '')):
+                            items.append({
+                                'title': b.get('title', ''),
+                                'author': b.get('author', ''),
+                                'year': b.get('year', ''),
+                                'callNo': b.get('callNo', ''),
+                                'location': b.get('location', 'Main Library'),
+                                'available': bool(b.get('available')),
+                                'source': 'UNILAG OPAC Live Holdings',
+                                'url': b.get('opacUrl') or ('search.html?q=' + urllib.parse.quote(clean_q))
+                            })
+                    if items:
+                        return items
+            except Exception:
+                pass
+
+    # 2. Reliable OpenLibrary academic book fallback with direct UNILAG OPAC check links
     try:
-        res = opac_fn(clean_q, 'Anywhere', int(limit))
-        if isinstance(res, dict):
-            items = []
-            for b in (res.get('results') or [])[:limit]:
-                if _is_safe_text(b.get('title', ''), b.get('author', '')):
-                    items.append({
-                        'title': b.get('title', ''),
-                        'author': b.get('author', ''),
-                        'year': b.get('year', ''),
-                        'callNo': b.get('callNo', ''),
-                        'location': b.get('location', 'Main Library'),
-                        'available': bool(b.get('available')),
-                        'url': b.get('opacUrl') or 'search.html'
-                    })
-            return items
+        ol_url = 'https://openlibrary.org/search.json?q={0}&limit={1}'.format(
+            urllib.parse.quote(clean_q), int(limit) + 4
+        )
+        data = _http_get_json(ol_url, timeout=6)
+        for doc in (data.get('docs') or []):
+            title = (doc.get('title') or '').strip()
+            authors = doc.get('author_name') or []
+            author = ', '.join(authors[:2]) if authors else 'Various Authors'
+            year = str(doc.get('first_publish_year') or '')
+            if not title or not _is_safe_text(title, author):
+                continue
+            subjects = [s for s in (doc.get('subject') or [])[:3] if isinstance(s, str)]
+            items.append({
+                'title': title,
+                'author': author,
+                'year': year,
+                'callNo': 'Check UNILAG OPAC',
+                'location': 'Verify shelf availability via UNILAG OPAC (search.html)',
+                'subjects': ', '.join(subjects),
+                'available': False,
+                'source': 'Recommended Book Reference (Verify in UNILAG OPAC)',
+                'url': 'search.html?q=' + urllib.parse.quote(title)
+            })
+            if len(items) >= int(limit):
+                break
     except Exception:
         pass
-    return []
+
+    return items
 
 
 def tool_search_unilag_repository(query, ir_fn=None, limit=6):
@@ -1048,6 +1106,7 @@ def _build_system_prompt(mode='auto', faculty='', memory_summary=''):
         "   - For questions about UNILAG Library leadership, staff, librarians, departments, or news: call `search_unilag_website`.\n"
         "   - For questions about a specific scholar/professor (e.g. 'who is Professor Chika?'): search `search_unilag_website`, `search_unilag_repository`, and `search_scholarly_papers` first. NEVER invent a fictional biography; if a name is ambiguous (e.g. first name only), state what verified UNILAG records or papers matched and ask for their surname or department.\n"
         "   - For publishing/journal advice: ALWAYS call `search_accredited_journals`.\n"
+        "   - For book requests in any subject (e.g. 'books in philosophy', 'organic chemistry textbooks'): ALWAYS call `search_unilag_catalogue` passing ONLY the clean subject or title keywords (e.g. 'philosophy', NOT 'books in philosophy'), and also call `search_unilag_repository` or `search_scholarly_papers` when helpful. Present clear structured book recommendations (Title with clickable link, Author, Year, Call Number/OPAC status) and tell the patron how to check physical shelf availability on `search.html` or at the Main/Faculty Library.\n"
         "   - For UNILAG theses/dissertations or local Nigerian research: call `search_unilag_repository` and/or `search_unilag_catalogue`.\n"
         "   - For academic literature reviews or deep study topics: call `search_scholarly_papers` (and `search_unilag_repository` or `search_encyclopedia` in parallel when useful).\n"
         "3. Grounding & Citations: Only cite URLs, DOIs, ISSNs, CiteScores, and UNILAG policies that came directly from your tool results. "

@@ -135,6 +135,8 @@ def fetch_live_syndicated_news():
                 elif "america" in clean_title.lower() or "center" in clean_title.lower() or "space" in clean_title.lower():
                     cat = "Special Collections"
 
+                # Build informative, non-boilerplate summary tailored to the item category
+                summary_text = f"{cat} ({display_date}): {clean_title}. Published via University of Lagos official communications."
                 news_items.append({
                     'id': f'news-live-{len(news_items)+1}',
                     'title': clean_title,
@@ -144,10 +146,10 @@ def fetch_live_syndicated_news():
                     'timestamp': iso_date,
                     'lead': False,
                     'location': 'University of Lagos Main Library, Akoka',
-                    'summary': f"Official release from the University of Lagos regarding the Library system. Read the verified report, circular details, and public notice.",
+                    'summary': summary_text,
                     'link': link,
                     'image': 'https://iili.io/npBxdcN.webp',
-                    'badge': 'Verified Live Notice',
+                    'badge': cat,
                     'isLiveFeed': True
                 })
     except Exception as e:
@@ -197,31 +199,68 @@ def fetch_live_syndicated_news():
 
     return news_items
 
+def _sort_timestamp_key(item):
+    """Return comparable UTC-naive ISO sort string so all news items order strictly newest-first."""
+    ts = str(item.get('timestamp') or '').strip()
+    if ts:
+        # Strip timezone offset suffix for uniform lexical/datetime comparison
+        clean_ts = re.sub(r'(Z|[+-]\d{2}:\d{2})$', '', ts)
+        for fmt in ('%Y-%m-%dT%H:%M:%S', '%Y-%m-%dT%H:%M:%S.%f', '%Y-%m-%d'):
+            try:
+                return datetime.strptime(clean_ts, fmt)
+            except Exception:
+                continue
+    ds = str(item.get('displayDate') or item.get('date') or '').strip()
+    for fmt in ('%d %b %Y', '%d %B %Y', '%b %d, %Y'):
+        try:
+            return datetime.strptime(ds, fmt)
+        except Exception:
+            continue
+    return datetime(2000, 1, 1)
+
+
 def sync():
     os.makedirs(os.path.dirname(OUT_FILE), exist_ok=True)
     live_items = fetch_live_syndicated_news()
-    
-    # Merge official landmark notices with live syndicated news
-    all_notices = OFFICIAL_LIBRARY_NOTICES.copy()
-    
-    seen_titles = set(n['title'].lower() for n in all_notices)
+
+    # Merge official landmark notices with live syndicated news (deduplicated)
+    all_notices = [dict(n) for n in OFFICIAL_LIBRARY_NOTICES]
+
+    seen_titles = set(n['title'].lower().strip() for n in all_notices)
     for it in live_items:
-        if it['title'].lower() not in seen_titles:
-            seen_titles.add(it['title'].lower())
+        key = it['title'].lower().strip()
+        if key not in seen_titles:
+            seen_titles.add(key)
             all_notices.append(it)
-            
+
+    # Strictly sort ALL notices in reverse-chronological order (newest date first)
+    all_notices.sort(key=_sort_timestamp_key, reverse=True)
+
+    # Mark only the newest official/featured visual item as lead if present, else first item
+    for n in all_notices:
+        n['lead'] = False
+    lead_picked = False
+    for n in all_notices:
+        if n.get('image', '').startswith('assets/'):
+            n['lead'] = True
+            lead_picked = True
+            break
+    if not lead_picked and all_notices:
+        all_notices[0]['lead'] = True
+
     output_data = {
         'source': 'UNILAG Library Automated News & Notices Syndication',
         'last_updated': datetime.now().isoformat(),
         'last_updated_display': datetime.now().strftime('%d %b %Y, %I:%M %p'),
+        'sort_order': 'newest_first',
         'total': len(all_notices),
         'notices': all_notices
     }
-    
+
     with open(OUT_FILE, 'w', encoding='utf-8') as f:
         json.dump(output_data, f, indent=2)
-        
-    print(f"\n[SUCCESS] Successfully synced {len(all_notices)} library news articles to {OUT_FILE}")
+
+    print(f"\n[SUCCESS] Successfully synced & chronologically sorted {len(all_notices)} library news articles to {OUT_FILE}")
     return output_data
 
 if __name__ == '__main__':

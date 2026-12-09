@@ -27,7 +27,7 @@
       // Update sync indicator
       const pill = $("#opacSyncPill");
       if (pill) {
-        pill.innerHTML = `<span class="dot-pulse"></span> Live from OPAC Catalogue &bull; ${books.length} Books Synced`;
+        pill.textContent = `Live from OPAC \u2022 ${books.length} Recent Titles`;
         pill.title = `Last synced: ${data.last_updated_display || "Just now"}`;
       }
 
@@ -104,13 +104,17 @@
       }
       if (!resp || !resp.ok) return;
       const data = await resp.json();
-      const notices = data.notices || [];
+      const notices = (data.notices || []).slice().sort((a, b) => {
+        const ta = Date.parse(a.timestamp || a.displayDate || a.date || "") || 0;
+        const tb = Date.parse(b.timestamp || b.displayDate || b.date || "") || 0;
+        return tb - ta;
+      });
       if (!notices.length) return;
 
       // Update news badge indicator
       const newsBadge = $("#newsSyncBadge");
       if (newsBadge) {
-        newsBadge.innerHTML = `<span class="dot-pulse"></span> Live News Feed &bull; Auto-Updated`;
+        newsBadge.textContent = `Latest First \u2022 Auto-Updated`;
       }
 
       // If on news.html (has .n-list)
@@ -133,19 +137,17 @@
 
       // If on index.html (has .news-grid)
       if (newsGrid) {
-        // Keep the primary landmark lead card (Multimedia Studio) and side cards intact,
-        // and add a live updates ticker or feed banner!
         const liveTicker = $("#newsLiveTicker");
         if (liveTicker) {
-          const liveItems = notices.filter(n => n.isLiveFeed);
+          const liveItems = notices.filter(n => n.isLiveFeed).slice(0, 6);
           if (liveItems.length) {
             liveTicker.innerHTML = `
               <div class="news-ticker-bar mono">
-                <span class="ntb-label"><span class="dot-pulse"></span> RECENT UNILAG LIBRARY NOTICES:</span>
+                <span class="ntb-label">LATEST NOTICES:</span>
                 <div class="ntb-scroll">
                   ${liveItems.map(item => `
                     <a href="${item.link}" target="_blank" rel="noopener" class="ntb-item">
-                      <span class="ntb-date">${escapeHtml(item.displayDate)}:</span> ${escapeHtml(item.title)}
+                      <span class="ntb-date">${escapeHtml(item.displayDate || item.date)}:</span> ${escapeHtml(item.title)}
                     </a>
                   `).join(" &nbsp;&bull;&nbsp; ")}
                 </div>

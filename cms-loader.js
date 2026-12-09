@@ -190,9 +190,40 @@
       .catch(function () { });
   }
 
+  function applySocialLinks(accounts) {
+    if (!accounts || typeof accounts !== 'object') return;
+    Object.keys(accounts).forEach(function (key) {
+      var info = accounts[key];
+      if (!info || !info.url) return;
+      document.querySelectorAll('a[data-social="' + key + '"]').forEach(function (el) {
+        el.href = info.url;
+        if (info.handle) {
+          el.title = (info.label || key) + ' ' + info.handle;
+        }
+      });
+    });
+  }
+
+  function loadSocialLinks() {
+    try {
+      var cached = localStorage.getItem('unilag_social_links');
+      if (cached) applySocialLinks(JSON.parse(cached));
+    } catch (e) { }
+    fetch('/api/social-links')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (data && data.accounts) {
+          applySocialLinks(data.accounts);
+          try { localStorage.setItem('unilag_social_links', JSON.stringify(data.accounts)); } catch (e) { }
+        }
+      })
+      .catch(function () { });
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', loadCmsData);
+    document.addEventListener('DOMContentLoaded', function () { loadCmsData(); loadSocialLinks(); });
   } else {
     loadCmsData();
+    loadSocialLinks();
   }
 })();
