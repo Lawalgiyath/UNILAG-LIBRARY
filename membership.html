@@ -709,8 +709,9 @@
           const res = await fetch('/api/auth/challenge');
           if (!res.ok) return;
           const d = await res.json();
-          challengeToken = d.token || '';
-          if (d.image) document.getElementById('memCaptchaImg').src = d.image;
+          challengeToken = d.challenge_token || d.token || '';
+          const imgSrc = d.svg_data_uri || d.image || '';
+          if (imgSrc) document.getElementById('memCaptchaImg').src = imgSrc;
           document.getElementById('memCaptchaAns').value = '';
         } catch (e) { }
       }
