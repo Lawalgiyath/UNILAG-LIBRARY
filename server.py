@@ -286,6 +286,131 @@ def search_unilag_opac(query, index="Anywhere", size=25):
 
 _STATIC_CACHE = {}
 _STATIC_CACHE_LOCK = threading.Lock()
+
+# --- UNILAG NEWGENLIB OPAC MEMBERSHIP (READ-ONLY METADATA + SAFE SIGNUP PROXY) ---
+_OPAC_BASE = 'http://librarydb.unilag.edu.ng/newgenlibctxt'
+_OPAC_ALLOWED_USER_TYPES = {
+    '5': 'Undergraduate',
+    '6': 'Postgraduate',
+    '7': 'Distance Learner',
+    '9': 'Senior Staff',
+    '17': 'External Users',
+}
+_OPAC_META_CACHE = {'ts': 0, 'data': None}
+_OPAC_META_LOCK = threading.Lock()
+
+
+def fetch_opac_membership_meta(force=False):
+    """Read-only fetch of live UNILAG NewGenLib OPAC departments, courses & safe patron types."""
+    now = time.time()
+    with _OPAC_META_LOCK:
+        if not force and _OPAC_META_CACHE['data'] and (now - _OPAC_META_CACHE['ts']) < 1800:
+            return _OPAC_META_CACHE['data']
+    try:
+        cj = CookieJar()
+        opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+        opener.open(f'{_OPAC_BASE}/Home?Id=1', timeout=5).read()
+        req = urllib.request.Request(f'{_OPAC_BASE}/OPAC2Utility?OPID=30&LibId=1', data=b'', method='POST')
+        raw = opener.open(req, timeout=7).read().decode('utf-8', errors='replace')
+        parsed = json.loads(raw)
+        patron_types = [
+            {'id': str(p['PatrenId']), 'name': str(p['PatrenName']).strip()}
+            for p in (parsed.get('PatrenValues') or [])
+            if str(p.get('PatrenId')) in _OPAC_ALLOWED_USER_TYPES
+        ]
+        # Order patron types sensibly (Undergraduate, Postgraduate, Distance Learner, Senior Staff, External Users)
+        order_map = {'5': 1, '6': 2, '7': 3, '9': 4, '17': 5}
+        patron_types.sort(key=lambda x: order_map.get(x['id'], 99))
+        departments = sorted(
+            [{'id': str(d['DeptId']), 'name': str(d['DeptName']).strip()} for d in (parsed.get('DeptValues') or []) if d.get('DeptId') and d.get('DeptName')],
+            key=lambda x: x['name'].lower()
+        )
+        courses = sorted(
+            [{'id': str(c['CourseId']), 'name': str(c['CourseName']).strip()} for c in (parsed.get('CourseValues') or []) if c.get('CourseId') and c.get('CourseName')],
+            key=lambda x: x['name'].lower()
+        )
+        data = {
+            'source': 'UNILAG NewGenLib OPAC Live (librarydb.unilag.edu.ng)',
+            'live': True,
+            'patronTypes': patron_types or [{'id': k, 'name': v} for k, v in _OPAC_ALLOWED_USER_TYPES.items()],
+            'departments': departments,
+            'courses': courses,
+            'customFields': [{'name': 'CUST_Sex', 'label': 'Sex'}],
+        }
+        with _OPAC_META_LOCK:
+            _OPAC_META_CACHE['ts'] = now
+            _OPAC_META_CACHE['data'] = data
+        return data
+    except Exception as e:
+        print('OPAC Membership Meta Fetch Error:', e)
+        with _OPAC_META_LOCK:
+            if _OPAC_META_CACHE['data']:
+                return _OPAC_META_CACHE['data']
+        return {
+            'source': 'UNILAG OPAC Cached Fallback',
+            'live': False,
+            'patronTypes': [{'id': k, 'name': v} for k, v in _OPAC_ALLOWED_USER_TYPES.items()],
+            'departments': [
+                {'id': '2', 'name': 'Faculty of Arts'},
+                {'id': '11', 'name': 'Faculty of Basic Medical Sciences'},
+                {'id': '13', 'name': 'Faculty of Clinical Sciences'},
+                {'id': '14', 'name': 'Faculty of Dental Sciences'},
+                {'id': '3', 'name': 'Faculty of Education'},
+                {'id': '4', 'name': 'Faculty of Engineering'},
+                {'id': '5', 'name': 'Faculty of Environmental Sciences'},
+                {'id': '12', 'name': 'Faculty of Law'},
+                {'id': '10', 'name': 'Faculty of Life Sciences'},
+                {'id': '6', 'name': 'Faculty of Management Science'},
+                {'id': '7', 'name': 'Faculty of Pharmacy'},
+                {'id': '8', 'name': 'Faculty of Science'},
+                {'id': '9', 'name': 'Faculty of Social Sciences'},
+            ],
+            'courses': [],
+            'customFields': [{'name': 'CUST_Sex', 'label': 'Sex'}],
+        }
+
+
+def check_opac_userid_available(user_id):
+    """Strictly read-only check via NewGenLib OPID=32 whether a Matric/User ID is already registered."""
+    clean_id = re.sub(r'[^a-zA-Z0-9/_-]', '', str(user_id or '').strip())[:40]
+    if not clean_id:
+        return {'ok': False, 'error': 'Please enter a valid Matriculation Number or Staff ID.'}
+    try:
+        cj = CookieJar()
+        opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+        opener.open(f'{_OPAC_BASE}/OPAC2Utility?From=Library&LibraryId=1&OPID=29', timeout=6).read()
+        form_data = urllib.parse.urlencode({'UserId': clean_id, 'LibraryId': '1'}).encode('utf-8')
+        req = urllib.request.Request(f'{_OPAC_BASE}/OPAC2Utility?OPID=32', data=form_data, method='POST')
+        raw = opener.open(req, timeout=6).read().decode('utf-8', errors='replace')
+        res = json.loads(raw)
+        taken = str(res.get('Status', '')) == '0'
+        return {'ok': True, 'user_id': clean_id, 'taken': taken, 'available': not taken}
+    except Exception as e:
+        print('OPAC ID Check Error:', e)
+        return {'ok': False, 'error': 'Unable to verify ID with UNILAG OPAC right now. Please try again shortly.'}
+
+
+def _build_multipart_form(fields, file_field=None):
+    """Build RFC 2388 multipart/form-data payload for NewGenLib SignUpServlet."""
+    boundary = f'----UnilagLibraryBoundary{int(time.time() * 1000)}'
+    chunks = []
+    for name, value in fields:
+        chunks.append(f'--{boundary}\r\n'.encode('utf-8'))
+        chunks.append(f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode('utf-8'))
+        chunks.append(f'{value}\r\n'.encode('utf-8'))
+    if file_field and file_field.get('bytes'):
+        fname = re.sub(r'[^a-zA-Z0-9._-]', '_', file_field.get('filename') or 'passport.jpg')[:64]
+        ctype = file_field.get('content_type') or 'image/jpeg'
+        chunks.append(f'--{boundary}\r\n'.encode('utf-8'))
+        chunks.append(f'Content-Disposition: form-data; name="file"; filename="{fname}"\r\n'.encode('utf-8'))
+        chunks.append(f'Content-Type: {ctype}\r\n\r\n'.encode('utf-8'))
+        chunks.append(file_field['bytes'])
+        chunks.append(b'\r\n')
+    else:
+        chunks.append(f'--{boundary}\r\n'.encode('utf-8'))
+        chunks.append(b'Content-Disposition: form-data; name="file"; filename=""\r\nContent-Type: application/octet-stream\r\n\r\n\r\n')
+    chunks.append(f'--{boundary}--\r\n'.encode('utf-8'))
+    return boundary, b''.join(chunks)
 MAX_POST_BYTES = 524288  # 512 KB cap to prevent OOM DoS
 
 
@@ -820,6 +945,23 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 except Exception:
                     pass
             self.send_json({'accounts': defaults})
+            return
+
+        # 8C. UNILAG OPAC MEMBERSHIP REGISTRATION METADATA (GET - READ-ONLY)
+        elif parsed.path == '/api/opac-membership/meta':
+            self.send_json(fetch_opac_membership_meta())
+            return
+
+        # 8D. UNILAG OPAC USER/MATRIC ID AVAILABILITY CHECK (GET - READ-ONLY)
+        elif parsed.path == '/api/opac-membership/check-id':
+            ip = self._client_ip()
+            ok_rl, retry = auth.check_rate_limit('opac_id_check', ip, max_requests=30, window_seconds=60)
+            if not ok_rl:
+                self.send_json({'ok': False, 'error': f'Too many ID checks. Please wait {retry}s.'}, status=429)
+                return
+            params = urllib.parse.parse_qs(parsed.query)
+            uid = params.get('user_id', [''])[0].strip()
+            self.send_json(check_opac_userid_available(uid))
             return
 
         # 9. CONTACT MESSAGES & INQUIRIES API (GET - requires Staff Admin)
@@ -1369,6 +1511,193 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             with open(social_file, 'w', encoding='utf-8') as f:
                 json.dump(cleaned, f, indent=2)
             self.send_json({'success': True, 'accounts': cleaned})
+            return
+
+        # 7C. UNILAG OPAC LIBRARY MEMBERSHIP REGISTRATION PROXY (POST - GENUINE PATRON SUBMIT ONLY)
+        elif parsed.path == '/api/opac-membership/register':
+            ip = self._client_ip()
+            ua = self.headers.get('User-Agent', '')
+            ok_rl, retry = auth.check_rate_limit('opac_member_reg', ip, max_requests=5, window_seconds=900)
+            if not ok_rl:
+                self.send_json({'error': f'Too many membership applications from this network. Please wait {retry}s.'}, status=429)
+                return
+            try:
+                content_length = int(self.headers.get('Content-Length', 0))
+                if content_length > 4 * 1024 * 1024:
+                    self.send_json({'error': 'Payload too large (keep passport photo under 2 MB).'}, status=413)
+                    return
+                body = json.loads(self.rfile.read(content_length).decode('utf-8'))
+            except Exception:
+                self.send_json({'error': 'Invalid registration payload.'}, status=400)
+                return
+
+            ok_human, human_err = auth.verify_human_challenge(
+                body.get('challenge_token', ''),
+                body.get('challenge_answer', ''),
+                body.get('website_hp', ''),
+                ip,
+                ua
+            )
+            if not ok_human:
+                self.send_json({'error': human_err}, status=400)
+                return
+
+            user_id = re.sub(r'[^a-zA-Z0-9/_-]', '', str(body.get('UserId', '')).strip())[:40]
+            first_name = str(body.get('FirstName', '')).strip()[:80]
+            middle_name = str(body.get('MiddleName', '')).strip()[:80]
+            last_name = str(body.get('LastName', '')).strip()[:80]
+            login_id = re.sub(r'[^a-zA-Z0-9._@-]', '', str(body.get('LoginId', '') or user_id).strip())[:60]
+            user_type = str(body.get('UserType', '')).strip()
+            department = str(body.get('Department', '')).strip()
+            course = str(body.get('Course', '')).strip()
+            email1 = str(body.get('Email1', '')).strip()[:120]
+            alt_email = str(body.get('AlternateEmail', '')).strip()[:120]
+            mobile = re.sub(r'[^0-9+\-\s()]', '', str(body.get('Mobile', '')).strip())[:30]
+            phone = re.sub(r'[^0-9+\-\s()]', '', str(body.get('Phone', '')).strip())[:30]
+            addr1 = str(body.get('Address1', '')).strip()[:160]
+            addr2 = str(body.get('Address2', '')).strip()[:160]
+            city = str(body.get('City', 'Lagos')).strip()[:80]
+            state = str(body.get('State', 'Lagos')).strip()[:80]
+            country = str(body.get('Country', 'Nigeria')).strip()[:80]
+            zipcode = str(body.get('ZipCode', '')).strip()[:20]
+            sex = str(body.get('CUST_Sex', '')).strip()[:20]
+
+            if not user_id or len(user_id) < 3:
+                self.send_json({'error': 'Valid Matriculation Number or Staff ID is required.'}, status=400)
+                return
+            if not first_name or not last_name:
+                self.send_json({'error': 'First Name and Last Name are required.'}, status=400)
+                return
+            if user_type not in _OPAC_ALLOWED_USER_TYPES:
+                self.send_json({'error': 'Invalid patron category selected.'}, status=400)
+                return
+            if not email1 or '@' not in email1 or '.' not in email1:
+                self.send_json({'error': 'A valid primary email address is required.'}, status=400)
+                return
+            if not mobile:
+                self.send_json({'error': 'A mobile phone number is required.'}, status=400)
+                return
+
+            # Validate optional passport photo (base64 data URL, max 2 MB, JPEG/PNG only)
+            file_part = None
+            photo_b64 = str(body.get('photo_base64', '') or '').strip()
+            if photo_b64:
+                m_img = re.match(r'^data:(image/(?:jpeg|png));base64,(.+)$', photo_b64, re.S)
+                if not m_img:
+                    self.send_json({'error': 'Passport photograph must be a JPEG or PNG image.'}, status=400)
+                    return
+                import base64 as _b64
+                try:
+                    raw_img = _b64.b64decode(m_img.group(2), validate=True)
+                except Exception:
+                    self.send_json({'error': 'Invalid passport photograph encoding.'}, status=400)
+                    return
+                if len(raw_img) > 2 * 1024 * 1024:
+                    self.send_json({'error': 'Passport photograph exceeds 2 MB limit.'}, status=400)
+                    return
+                ext = 'png' if m_img.group(1) == 'image/png' else 'jpg'
+                file_part = {'bytes': raw_img, 'content_type': m_img.group(1), 'filename': f'{user_id}.{ext}'}
+
+            # Format dates as MM/DD/YYYY (NewGenLib jQuery UI datepicker standard)
+            today = datetime.date.today()
+            start_date = str(body.get('StartDate', '')).strip() or today.strftime('%m/%d/%Y')
+            try:
+                end_default = today.replace(year=today.year + 1).strftime('%m/%d/%Y')
+            except ValueError:
+                end_default = (today + datetime.timedelta(days=365)).strftime('%m/%d/%Y')
+            last_date = str(body.get('LastDate', '')).strip() or end_default
+
+            # Verify Matric/User ID is not already registered in OPAC first
+            id_check = check_opac_userid_available(user_id)
+            if not id_check.get('ok'):
+                self.send_json({'error': id_check.get('error') or 'OPAC server unavailable.'}, status=503)
+                return
+            if id_check.get('taken'):
+                self.send_json({'error': f'User ID / Matric Number "{user_id}" is already registered in UNILAG OPAC.'}, status=409)
+                return
+
+            # Submit cleanly to official NewGenLib SignUpServlet over server-to-server campus link
+            try:
+                cj = CookieJar()
+                opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+                opener.open(f'{_OPAC_BASE}/OPAC2Utility?From=Library&LibraryId=1&OPID=29', timeout=8).read()
+
+                fields = [
+                    ('OPID', '1'),
+                    ('From', 'Library'),
+                    ('NEWMEM', ''),
+                    ('UserId', user_id),
+                    ('FirstName', first_name),
+                    ('MiddleName', middle_name),
+                    ('LastName', last_name),
+                    ('LoginId', login_id),
+                    ('UserType', user_type),
+                    ('Department', department),
+                    ('Course', course),
+                    ('Address1', addr1),
+                    ('Address2', addr2),
+                    ('City', city),
+                    ('State', state),
+                    ('Country', country),
+                    ('ZipCode', zipcode),
+                    ('Email1', email1),
+                    ('AlternateEmail', alt_email),
+                    ('Phone', phone),
+                    ('Mobile', mobile),
+                    ('StartDate', start_date),
+                    ('LastDate', last_date),
+                    ('CUST_Sex', sex),
+                ]
+                boundary, payload_bytes = _build_multipart_form(fields, file_field=file_part)
+                req = urllib.request.Request(
+                    f'{_OPAC_BASE}/SignUpServlet',
+                    data=payload_bytes,
+                    method='POST',
+                    headers={
+                        'Content-Type': f'multipart/form-data; boundary={boundary}',
+                        'Referer': f'{_OPAC_BASE}/OPAC2Utility?From=Library&LibraryId=1&OPID=29',
+                    }
+                )
+                resp = opener.open(req, timeout=12)
+                resp_html = resp.read().decode('utf-8', errors='replace')
+                opac_ok = (resp.status == 200) and ('fail' not in resp_html.lower()[:400] or 'success' in resp_html.lower())
+            except Exception as e:
+                print('OPAC SignUpServlet Proxy Error:', e)
+                self.send_json({'error': 'Could not reach UNILAG OPAC registration server. You may retry or register directly at the Main Library Circulation Desk.'}, status=502)
+                return
+
+            ref_code = f"ULM-{today.strftime('%Y%m%d')}-{user_id[-4:].upper()}"
+            receipt = {
+                'reference': ref_code,
+                'user_id': user_id,
+                'login_id': login_id,
+                'full_name': ' '.join(p for p in [first_name, middle_name, last_name] if p),
+                'patron_category': _OPAC_ALLOWED_USER_TYPES.get(user_type, user_type),
+                'department_id': department,
+                'course_id': course,
+                'email': email1,
+                'submitted_at': datetime.datetime.utcnow().isoformat() + 'Z',
+                'opac_synced': opac_ok,
+            }
+            try:
+                app_file = os.path.join(DIRECTORY, 'data', 'membership_applications.json')
+                existing = []
+                if os.path.exists(app_file):
+                    with open(app_file, 'r', encoding='utf-8') as f:
+                        existing = json.load(f)
+                if not isinstance(existing, list):
+                    existing = []
+                existing.insert(0, receipt)
+                with open(app_file, 'w', encoding='utf-8') as f:
+                    json.dump(existing[:500], f, indent=2)
+            except Exception:
+                pass
+            auth.log_activity(None, email1, receipt['full_name'], receipt['patron_category'], 'PATRON', 'OPAC_MEMBERSHIP_REGISTER', 'membership.html', f'Ref {ref_code} / ID {user_id}', ip, ua)
+            self.send_json({
+                'success': True,
+                'receipt': receipt,
+                'message': 'Your UNILAG OPAC library membership pre-registration has been submitted. Visit the Circulation Desk at the Main Library (or Education / College of Medicine Library) with your UNILAG ID card and course registration slip to collect your physical Library Card.'
+            })
             return
 
         # 8. OPAC RECENT ON-DEMAND REFRESH (POST)

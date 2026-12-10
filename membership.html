@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Library Membership Registration (OPAC) | University of Lagos Library</title>
+  <meta name="description"
+    content="Pre-register for University of Lagos Library OPAC membership online. Connected to UNILAG NewGenLib OPAC with live faculty, programme, and Matric/Staff ID verification.">
+  <meta name="theme-color" content="#7A0010">
+  <link rel="icon" href="assets/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style2.css">
+  <style>
+    .mem-sec {
+      padding: clamp(28px, 4vw, 54px) 0 clamp(48px, 6vw, 80px);
+      background: var(--cream);
+    }
+
+    .mem-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.38fr);
+      gap: clamp(24px, 3.5vw, 44px);
+      align-items: start;
+    }
+
+    .mem-side {
+      position: sticky;
+      top: 94px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .mem-side h1 {
+      font-family: var(--serif);
+      font-size: clamp(2.2rem, 4.2vw, 3.3rem);
+      font-weight: 400;
+      line-height: 1.05;
+      color: var(--ink);
+      margin: 8px 0 6px;
+    }
+
+    .mem-side h1 em {
+      color: var(--oxblood);
+      font-style: normal;
+    }
+
+    .mem-lead {
+      font-size: 15px;
+      line-height: 1.6;
+      color: var(--ink-70);
+      max-width: 48ch;
+    }
+
+    .mem-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--ink-70);
+      width: fit-content;
+    }
+
+    .mem-status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #15803d;
+      flex-shrink: 0;
+    }
+
+    .mem-note-card {
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-left: 3.5px solid var(--oxblood);
+      border-radius: 12px;
+      padding: 15px 17px;
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--ink-70);
+    }
+
+    .mem-note-card strong {
+      display: block;
+      color: var(--oxblood);
+      font-size: 13.5px;
+      margin-bottom: 4px;
+    }
+
+    .mem-steps {
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+
+    .mem-steps h2 {
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--oxblood);
+      margin-bottom: 10px;
+    }
+
+    .mem-steps ol {
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 13.5px;
+      color: var(--ink-70);
+      line-height: 1.5;
+    }
+
+    .mem-card {
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: clamp(20px, 3vw, 32px);
+      box-shadow: 0 14px 36px rgba(31, 27, 22, 0.05);
+    }
+
+    .mem-sec-head {
+      font-family: var(--sans);
+      font-size: 12.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--oxblood);
+      padding-bottom: 8px;
+      margin: 22px 0 14px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .mem-sec-head:first-of-type {
+      margin-top: 0;
+    }
+
+    .mf-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .mf-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .mf-field {
+      margin-bottom: 12px;
+    }
+
+    .mf-field label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-70);
+      margin-bottom: 5px;
+    }
+
+    .mf-field label .req {
+      color: var(--oxblood);
+    }
+
+    .mf-field input,
+    .mf-field select {
+      width: 100%;
+      min-height: 44px;
+      padding: 9px 12px;
+      border: 1px solid rgba(31, 27, 22, 0.2);
+      border-radius: 8px;
+      background: #FAF8F4;
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 14px;
+      transition: border-color 140ms ease, background 140ms ease;
+    }
+
+    .mf-field input:focus,
+    .mf-field select:focus {
+      outline: none;
+      border-color: var(--oxblood);
+      background: #FFFFFF;
+      box-shadow: 0 0 0 2px rgba(122, 0, 16, 0.12);
+    }
+
+    .mf-id-row {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .mf-id-row input {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .mf-check-btn {
+      padding: 0 14px;
+      min-height: 44px;
+      border-radius: 8px;
+      border: 1px solid var(--oxblood);
+      background: #FAF3F4;
+      color: var(--oxblood);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 140ms ease, color 140ms ease;
+    }
+
+    .mf-check-btn:hover {
+      background: var(--oxblood);
+      color: #FFFFFF;
+    }
+
+    .mf-id-msg {
+      font-size: 12.5px;
+      margin-top: 5px;
+      font-weight: 500;
+      min-height: 18px;
+    }
+
+    .mf-photo-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .mf-photo-preview {
+      width: 62px;
+      height: 62px;
+      border-radius: 10px;
+      border: 1px dashed rgba(31, 27, 22, 0.26);
+      background: #FAF8F4;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+      font-size: 11px;
+      color: var(--ink-50);
+      text-align: center;
+    }
+
+    .mf-photo-preview img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .mf-human {
+      background: #FAF8F4;
+      border: 1px solid rgba(176, 138, 70, 0.4);
+      border-radius: 10px;
+      padding: 13px 14px;
+      margin: 16px 0;
+    }
+
+    .mf-human-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .mf-human-top img {
+      height: 44px;
+      border-radius: 6px;
+      display: block;
+    }
+
+    .mf-alert {
+      display: none;
+      padding: 12px 14px;
+      border-radius: 9px;
+      font-size: 13.5px;
+      line-height: 1.5;
+      margin-bottom: 14px;
+      font-weight: 500;
+    }
+
+    .mf-alert.err {
+      display: block;
+      background: #FEF2F2;
+      border: 1px solid #FECACA;
+      color: #991B1B;
+    }
+
+    .mf-alert.ok {
+      display: block;
+      background: #F0FDF4;
+      border: 1px solid #BBF7D0;
+      color: #166534;
+    }
+
+    .mf-receipt {
+      display: none;
+      border: 1px solid rgba(122, 0, 16, 0.24);
+      border-top: 4px solid var(--oxblood);
+      border-radius: 12px;
+      padding: 22px;
+      background: #FFFFFF;
+    }
+
+    .mf-receipt.show {
+      display: block;
+    }
+
+    .mf-receipt-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 16px;
+      margin: 14px 0 18px;
+      padding: 14px;
+      background: #FAF8F4;
+      border-radius: 9px;
+      font-size: 13.5px;
+    }
+
+    .mf-hp {
+      position: absolute;
+      left: -9999px;
+      opacity: 0;
+      height: 0;
+      width: 0;
+      pointer-events: none;
+    }
+
+    @media (max-width: 960px) {
+      .mem-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .mem-side {
+        position: static;
+      }
+
+      .mf-grid-2,
+      .mf-grid-3 {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body data-page="services">
+  <!-- Topbar -->
+  <div class="topbar">
+    <div class="tb-l">
+      <a href="https://unilag.edu.ng/" target="_blank" rel="noopener">Unilag Home</a>
+      <span class="dot tb-hide-sm"></span>
+      <span data-status>Checking hours</span>
+    </div>
+    <div class="tb-r">
+      <span class="tb-socials tb-hide-sm" data-social-strip aria-label="UNILAG Library Social Media">
+        <a data-social="instagram" href="https://instagram.com/library.unilag" target="_blank" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></a>
+        <a data-social="twitter" href="https://x.com/unilaglibrary" target="_blank" rel="noopener" aria-label="X Twitter" title="X (Twitter)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
+        <a data-social="facebook" href="https://www.facebook.com/share/1RQCL7saHX/?mibextid=wwXIfr" target="_blank" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 21v-8.2h2.8l.4-3.2h-3.2V7.5c0-.9.3-1.6 1.6-1.6h1.7V3.1c-.3 0-1.3-.1-2.5-.1-2.5 0-4.1 1.5-4.1 4.2v2.4H7.5v3.2h2.7V21h3.3z"/></svg></a>
+        <a data-social="youtube" href="https://www.youtube.com/@UnilagLibrary" target="_blank" rel="noopener" aria-label="YouTube" title="YouTube"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21.6 7.2a2.7 2.7 0 00-1.9-1.9C18 4.8 12 4.8 12 4.8s-6 0-7.7.5a2.7 2.7 0 00-1.9 1.9C2 8.9 2 12 2 12s0 3.1.4 4.8a2.7 2.7 0 001.9 1.9c1.7.5 7.7.5 7.7.5s6 0 7.7-.5a2.7 2.7 0 001.9-1.9c.4-1.7.4-4.8.4-4.8s0-3.1-.4-4.8zM10 15.2V8.8l5.2 3.2-5.2 3.2z"/></svg></a>
+        <a data-social="tiktok" href="https://tiktok.com/@unilaglibrary" target="_blank" rel="noopener" aria-label="TikTok" title="TikTok"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.6 5.8A4.2 4.2 0 0115.2 3h-3v12.1a2.4 2.4 0 11-1.7-2.3V9.7a5.5 5.5 0 104.7 5.4V9.3a7.1 7.1 0 004.2 1.4V7.7a4.2 4.2 0 01-2.8-1.9z"/></svg></a>
+      </span><span class="dot tb-hide-sm"></span>
+      <a href="news.html" class="tb-hide-sm">News &amp; Events</a>
+      <span class="dot tb-hide-sm"></span>
+      <a href="accessibility.html">Accessibility</a>
+      <span class="dot"></span>
+      <a href="login.html">Patron Sign In</a>
+      <span class="dot tb-hide-sm"></span>
+      <a href="admin/index.html" class="tb-hide-sm">Staff Portal</a>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="site-head" id="head">
+    <div class="head-row">
+      <a class="brand" href="index.html" aria-label="University of Lagos Library, home">
+        <img src="assets/logo.png" alt="University of Lagos Library crest" decoding="async">
+        <span class="bw">
+          <b>University of Lagos</b>
+          <span>Library</span>
+        </span>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="index.html">Home</a>
+        <a href="about.html">About</a>
+        <a href="services.html" class="is-on">Services</a>
+        <a href="search.html">OPAC</a>
+        <a href="databases.html">E-Databases</a>
+        <a href="news.html">News &amp; Events</a>
+        <a href="contact.html">Contact</a>
+      </nav>
+      <div class="head-tools">
+        <a class="head-cat-btn" href="search.html"><span>OPAC</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main class="mem-sec">
+    <div class="wrap">
+      <div class="mem-grid">
+        <aside class="mem-side">
+          <div class="crumbs"><a href="index.html">Home</a> &middot; <a href="services.html">Services</a> &middot; <span>Library Membership</span></div>
+          <h1>Library Membership<br><em>Registration</em></h1>
+          <p class="mem-lead">
+            Pre-register your University of Lagos Library OPAC membership profile online. Fields, faculties, and academic programmes sync directly with the official UNILAG NewGenLib OPAC database.
+          </p>
+
+          <div class="mem-status-pill" id="opacMetaBadge">
+            <span class="mem-status-dot"></span>
+            <span>Connecting to UNILAG OPAC metadata...</span>
+          </div>
+
+          <div class="mem-note-card">
+            <strong>Physical Library Cards Are Issued Only at the Library</strong>
+            Submitting this form registers your borrower profile in the UNILAG OPAC system. To receive your physical Library Card for borrowing books, visit the Circulation Desk at the Main Library, Faculty of Education Library, or College of Medicine Library with your UNILAG ID card and current course registration slip.
+          </div>
+
+          <div class="mem-steps">
+            <h2>Registration Steps</h2>
+            <ol>
+              <li>Enter your UNILAG Matriculation Number or Staff ID and click <strong>Check ID</strong> to confirm availability in OPAC.</li>
+              <li>Select your Patron Category, Faculty/Department, and Programme/Course from the live OPAC registry.</li>
+              <li>Complete your contact details, pass human verification, and submit to receive your printable reference slip.</li>
+              <li>Present your slip and UNILAG ID card at the Circulation Desk to collect your physical Library Card.</li>
+            </ol>
+          </div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <a class="btn btn--sm btn--ghost" href="login.html">Portal Sign In (Databases &amp; AI)</a>
+            <a class="btn btn--sm btn--ghost" href="http://librarydb.unilag.edu.ng/newgenlibctxt/OPAC2Utility?From=Library&LibraryId=1&OPID=29" target="_blank" rel="noopener">Direct OPAC Page &rarr;</a>
+          </div>
+        </aside>
+
+        <section class="mem-card">
+          <div id="memAlert" class="mf-alert" role="alert"></div>
+
+          <!-- Printable Receipt View -->
+          <div id="memReceipt" class="mf-receipt">
+            <div class="mono" style="color:var(--oxblood);font-weight:600;margin-bottom:6px">UNILAG LIBRARY OPAC PRE-REGISTRATION SLIP</div>
+            <h2 style="font-family:var(--serif);font-size:1.9rem;font-weight:400;margin-bottom:6px">Membership Application Submitted</h2>
+            <p style="font-size:14px;color:var(--ink-70);line-height:1.55">
+              Your OPAC membership registration has been forwarded to the University of Lagos Library OPAC system. Print or save this slip and present it with your UNILAG ID card at the Circulation Desk to collect your physical Library Card.
+            </p>
+            <div class="mf-receipt-grid" id="memReceiptBody"></div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap">
+              <button type="button" class="btn btn--solid btn--sm" onclick="window.print()">Print Confirmation Slip</button>
+              <a class="btn btn--ghost btn--sm" href="search.html">Search OPAC</a>
+              <a class="btn btn--ghost btn--sm" href="index.html">Return Home</a>
+            </div>
+          </div>
+
+          <!-- Main Membership Registration Form -->
+          <form id="memForm" novalidate>
+            <input type="text" class="mf-hp" id="website_hp" name="website_hp" tabindex="-1" autocomplete="off">
+
+            <div class="mem-sec-head">1. Patron Identity &amp; Live OPAC ID Verification</div>
+            <div class="mf-field">
+              <label for="UserId">Matriculation Number / Staff ID <span class="req">*</span></label>
+              <div class="mf-id-row">
+                <input type="text" id="UserId" name="UserId" required placeholder="e.g. 210401025 or STAFF/00412" autocomplete="off">
+                <button type="button" class="mf-check-btn" id="checkIdBtn">Check ID in OPAC</button>
+              </div>
+              <div class="mf-id-msg" id="idCheckMsg"></div>
+            </div>
+
+            <div class="mf-grid-3">
+              <div class="mf-field">
+                <label for="FirstName">First Name <span class="req">*</span></label>
+                <input type="text" id="FirstName" name="FirstName" required placeholder="First name">
+              </div>
+              <div class="mf-field">
+                <label for="MiddleName">Middle Name</label>
+                <input type="text" id="MiddleName" name="MiddleName" placeholder="Optional">
+              </div>
+              <div class="mf-field">
+                <label for="LastName">Surname / Last Name <span class="req">*</span></label>
+                <input type="text" id="LastName" name="LastName" required placeholder="Last name">
+              </div>
+            </div>
+
+            <div class="mf-grid-2">
+              <div class="mf-field">
+                <label for="LoginId">Preferred OPAC Login ID <span class="req">*</span></label>
+                <input type="text" id="LoginId" name="LoginId" required placeholder="Auto-filled from Matric/Staff ID">
+              </div>
+              <div class="mf-field">
+                <label for="CUST_Sex">Sex <span class="req">*</span></label>
+                <select id="CUST_Sex" name="CUST_Sex" required>
+                  <option value="">Select</option>
+                  <option value="Female">Female</option>
+                  <option value="Male">Male</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="mf-field">
+              <label for="photoInput">Passport Photograph (Optional, JPEG/PNG, max 2 MB)</label>
+              <div class="mf-photo-row">
+                <div class="mf-photo-preview" id="photoPreview">No Photo</div>
+                <input type="file" id="photoInput" accept="image/jpeg,image/png" style="flex:1;min-width:200px;padding:8px">
+              </div>
+            </div>
+
+            <div class="mem-sec-head">2. Academic Classification (Synced from UNILAG OPAC)</div>
+            <div class="mf-grid-2">
+              <div class="mf-field">
+                <label for="UserType">Patron Category <span class="req">*</span></label>
+                <select id="UserType" name="UserType" required>
+                  <option value="">Loading categories...</option>
+                </select>
+              </div>
+              <div class="mf-field">
+                <label for="Department">Faculty / Department <span class="req">*</span></label>
+                <select id="Department" name="Department" required>
+                  <option value="">Loading faculties...</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="mf-grid-2">
+              <div class="mf-field">
+                <label for="courseFilter">Filter Course / Programme</label>
+                <input type="text" id="courseFilter" placeholder="Type to filter courses (e.g. Philosophy, Law, Engineering)">
+              </div>
+              <div class="mf-field">
+                <label for="Course">Course / Programme <span class="req">*</span></label>
+                <select id="Course" name="Course" required>
+                  <option value="">Loading courses...</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="mf-grid-2">
+              <div class="mf-field">
+                <label for="StartDate">Membership Start Date (MM/DD/YYYY)</label>
+                <input type="text" id="StartDate" name="StartDate" readonly>
+              </div>
+              <div class="mf-field">
+                <label for="LastDate">Membership End Date (MM/DD/YYYY)</label>
+                <input type="text" id="LastDate" name="LastDate" readonly>
+              </div>
+            </div>
+
+            <div class="mem-sec-head">3. Contact &amp; Residential Details</div>
+            <div class="mf-grid-2">
+              <div class="mf-field">
+                <label for="Email1">Primary Email (UNILAG Email Preferred) <span class="req">*</span></label>
+                <input type="email" id="Email1" name="Email1" required placeholder="name@live.unilag.edu.ng">
+              </div>
+              <div class="mf-field">
+                <label for="AlternateEmail">Alternate Email</label>
+                <input type="email" id="AlternateEmail" name="AlternateEmail" placeholder="Optional backup email">
+              </div>
+            </div>
+
+            <div class="mf-grid-2">
+              <div class="mf-field">
+                <label for="Mobile">Mobile Number <span class="req">*</span></label>
+                <input type="tel" id="Mobile" name="Mobile" required placeholder="e.g. 08012345678">
+              </div>
+              <div class="mf-field">
+                <label for="Phone">Alternate Phone</label>
+                <input type="tel" id="Phone" name="Phone" placeholder="Optional">
+              </div>
+            </div>
+
+            <div class="mf-grid-2">
+              <div class="mf-field">
+                <label for="Address1">Residential / Hall Address <span class="req">*</span></label>
+                <input type="text" id="Address1" name="Address1" required placeholder="Hall of residence or street address">
+              </div>
+              <div class="mf-field">
+                <label for="Address2">Address Line 2</label>
+                <input type="text" id="Address2" name="Address2" placeholder="Room number / area (optional)">
+              </div>
+            </div>
+
+            <div class="mf-grid-3">
+              <div class="mf-field">
+                <label for="City">City</label>
+                <input type="text" id="City" name="City" value="Lagos">
+              </div>
+              <div class="mf-field">
+                <label for="State">State</label>
+                <input type="text" id="State" name="State" value="Lagos">
+              </div>
+              <div class="mf-field">
+                <label for="Country">Country</label>
+                <input type="text" id="Country" name="Country" value="Nigeria">
+              </div>
+            </div>
+
+            <!-- Human Verification -->
+            <div class="mf-human">
+              <div class="mf-human-top">
+                <img id="memCaptchaImg" alt="Human verification challenge">
+                <button type="button" class="btn btn--sm btn--ghost" id="memCaptchaRefresh">New Challenge</button>
+              </div>
+              <div class="mf-field" style="margin-bottom:0">
+                <label for="memCaptchaAns">Confirm You Are Human (Enter Numeric Answer) <span class="req">*</span></label>
+                <input type="text" id="memCaptchaAns" inputmode="numeric" required placeholder="Type the numeric answer shown above">
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn--solid" id="memSubmitBtn" style="width:100%;justify-content:center">
+              Submit Library Membership Application
+            </button>
+          </form>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap">
+      <div class="f-bot">
+        <span>University of Lagos Library, P.M.B 1012, Akoka, Lagos</span>
+        <span>library@unilag.edu.ng &bull; 0906 396 9206</span>
+        <span><a href="privacy.html" style="color:inherit;text-decoration:underline">Privacy Policy &amp; Terms (NDPA 2023)</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <script defer src="app.js"></script>
+  <script defer src="app2.js"></script>
+  <script defer src="accessibility.js?v=2"></script>
+  <script defer src="cms-loader.js?v=20261105"></script>
+  <script defer src="ogbon-widget.js"></script>
+  <script>
+    (function () {
+      let allCourses = [];
+      let challengeToken = '';
+      let photoBase64 = '';
+
+      function fmtDateMDY(d) {
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        return mm + '/' + dd + '/' + d.getFullYear();
+      }
+
+      function initDates() {
+        const now = new Date();
+        const nextYr = new Date(now.getFullYear() + 1, now.getMonth(), now.getDate());
+        document.getElementById('StartDate').value = fmtDateMDY(now);
+        document.getElementById('LastDate').value = fmtDateMDY(nextYr);
+      }
+
+      function showAlert(msg, type) {
+        const el = document.getElementById('memAlert');
+        el.className = 'mf-alert ' + (type === 'ok' ? 'ok' : 'err');
+        el.textContent = msg;
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+
+      function renderCourses(filterText) {
+        const sel = document.getElementById('Course');
+        const q = (filterText || '').trim().toLowerCase();
+        const filtered = q ? allCourses.filter(c => c.name.toLowerCase().includes(q)) : allCourses;
+        if (!filtered.length) {
+          sel.innerHTML = '<option value="">No matching course found</option>';
+          return;
+        }
+        sel.innerHTML = '<option value="">Select course / programme</option>' +
+          filtered.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+      }
+
+      async function loadOpacMeta() {
+        const badge = document.getElementById('opacMetaBadge');
+        try {
+          const res = await fetch('/api/opac-membership/meta');
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          const pt = document.getElementById('UserType');
+          pt.innerHTML = '<option value="">Select patron category</option>' +
+            (data.patronTypes || []).map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+          const dept = document.getElementById('Department');
+          dept.innerHTML = '<option value="">Select faculty / department</option>' +
+            (data.departments || []).map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+          allCourses = data.courses || [];
+          renderCourses('');
+          badge.innerHTML = `<span class="mem-status-dot"></span><span>${data.live ? 'Live OPAC Sync Active' : 'OPAC Registry Loaded'} &middot; ${(data.departments || []).length} Faculties &middot; ${allCourses.length} Courses</span>`;
+        } catch (e) {
+          badge.innerHTML = '<span class="mem-status-dot" style="background:#b45309"></span><span>OPAC metadata offline in static preview (live on library.unilag.edu.ng)</span>';
+          document.getElementById('UserType').innerHTML =
+            '<option value="">Select patron category</option><option value="5">Undergraduate</option><option value="6">Postgraduate</option><option value="7">Distance Learner</option><option value="9">Senior Staff</option><option value="17">External Users</option>';
+        }
+      }
+
+      async function loadChallenge() {
+        try {
+          const res = await fetch('/api/auth/challenge');
+          if (!res.ok) return;
+          const d = await res.json();
+          challengeToken = d.token || '';
+          if (d.image) document.getElementById('memCaptchaImg').src = d.image;
+          document.getElementById('memCaptchaAns').value = '';
+        } catch (e) { }
+      }
+
+      document.getElementById('UserId').addEventListener('input', function () {
+        const loginInput = document.getElementById('LoginId');
+        if (!loginInput.dataset.edited) {
+          loginInput.value = this.value.trim();
+        }
+      });
+      document.getElementById('LoginId').addEventListener('input', function () {
+        this.dataset.edited = '1';
+      });
+      document.getElementById('courseFilter').addEventListener('input', function () {
+        renderCourses(this.value);
+      });
+      document.getElementById('memCaptchaRefresh').addEventListener('click', loadChallenge);
+
+      document.getElementById('checkIdBtn').addEventListener('click', async function () {
+        const uid = document.getElementById('UserId').value.trim();
+        const msg = document.getElementById('idCheckMsg');
+        if (!uid || uid.length < 3) {
+          msg.style.color = '#991B1B';
+          msg.textContent = 'Enter your Matriculation Number or Staff ID first.';
+          return;
+        }
+        msg.style.color = '#555';
+        msg.textContent = 'Checking live UNILAG OPAC database...';
+        try {
+          const res = await fetch('/api/opac-membership/check-id?user_id=' + encodeURIComponent(uid));
+          const d = await res.json();
+          if (!d.ok) {
+            msg.style.color = '#b45309';
+            msg.textContent = d.error || 'Could not verify ID right now.';
+          } else if (d.taken) {
+            msg.style.color = '#991B1B';
+            msg.textContent = 'This Matric/Staff ID is already registered in UNILAG OPAC. Visit the Circulation Desk if you need password assistance.';
+          } else {
+            msg.style.color = '#166534';
+            msg.textContent = 'ID "' + d.user_id + '" is available for OPAC library membership registration.';
+          }
+        } catch (e) {
+          msg.style.color = '#b45309';
+          msg.textContent = 'Live OPAC ID check requires the UNILAG portal backend (library.unilag.edu.ng).';
+        }
+      });
+
+      document.getElementById('photoInput').addEventListener('change', function () {
+        const file = this.files && this.files[0];
+        const box = document.getElementById('photoPreview');
+        if (!file) {
+          photoBase64 = '';
+          box.textContent = 'No Photo';
+          return;
+        }
+        if (file.size > 2 * 1024 * 1024) {
+          showAlert('Passport photograph must be under 2 MB.', 'err');
+          this.value = '';
+          photoBase64 = '';
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+          photoBase64 = ev.target.result || '';
+          box.innerHTML = '<img src="' + photoBase64 + '" alt="Passport preview">';
+        };
+        reader.readAsDataURL(file);
+      });
+
+      document.getElementById('memForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const btn = document.getElementById('memSubmitBtn');
+        const payload = {
+          UserId: document.getElementById('UserId').value.trim(),
+          FirstName: document.getElementById('FirstName').value.trim(),
+          MiddleName: document.getElementById('MiddleName').value.trim(),
+          LastName: document.getElementById('LastName').value.trim(),
+          LoginId: document.getElementById('LoginId').value.trim(),
+          CUST_Sex: document.getElementById('CUST_Sex').value,
+          UserType: document.getElementById('UserType').value,
+          Department: document.getElementById('Department').value,
+          Course: document.getElementById('Course').value,
+          StartDate: document.getElementById('StartDate').value,
+          LastDate: document.getElementById('LastDate').value,
+          Email1: document.getElementById('Email1').value.trim(),
+          AlternateEmail: document.getElementById('AlternateEmail').value.trim(),
+          Mobile: document.getElementById('Mobile').value.trim(),
+          Phone: document.getElementById('Phone').value.trim(),
+          Address1: document.getElementById('Address1').value.trim(),
+          Address2: document.getElementById('Address2').value.trim(),
+          City: document.getElementById('City').value.trim(),
+          State: document.getElementById('State').value.trim(),
+          Country: document.getElementById('Country').value.trim(),
+          photo_base64: photoBase64,
+          challenge_token: challengeToken,
+          challenge_answer: document.getElementById('memCaptchaAns').value.trim(),
+          website_hp: document.getElementById('website_hp').value
+        };
+        if (!payload.UserId || !payload.FirstName || !payload.LastName || !payload.UserType || !payload.Department || !payload.Email1 || !payload.Mobile) {
+          showAlert('Please fill in all required fields marked with *.', 'err');
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = 'Submitting to UNILAG OPAC...';
+        try {
+          const res = await fetch('/api/opac-membership/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) {
+            throw new Error(data.error || 'Submission failed');
+          }
+          document.getElementById('memForm').style.display = 'none';
+          showAlert(data.message, 'ok');
+          const r = data.receipt || {};
+          document.getElementById('memReceiptBody').innerHTML = `
+            <div><strong>Reference Code:</strong><br>${r.reference || ''}</div>
+            <div><strong>OPAC User / Matric ID:</strong><br>${r.user_id || ''}</div>
+            <div><strong>Full Name:</strong><br>${r.full_name || ''}</div>
+            <div><strong>Patron Category:</strong><br>${r.patron_category || ''}</div>
+            <div><strong>Login ID:</strong><br>${r.login_id || ''}</div>
+            <div><strong>Email:</strong><br>${r.email || ''}</div>
+          `;
+          document.getElementById('memReceipt').classList.add('show');
+        } catch (err) {
+          showAlert(err.message, 'err');
+          loadChallenge();
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Submit Library Membership Application';
+        }
+      });
+
+      initDates();
+      loadOpacMeta();
+      loadChallenge();
+    })();
+  </script>
+</body>
+
+</html>
