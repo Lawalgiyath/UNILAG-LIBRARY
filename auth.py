@@ -59,6 +59,7 @@ UNILAG_FACULTIES = [
     'Environmental Sciences',
     'Health Professions',
     'Law',
+    'Library',
     'Life Sciences',
     'Management Sciences',
     'Pharmacy',

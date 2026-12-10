@@ -365,6 +365,7 @@ def fetch_opac_membership_meta(force=False):
                 {'id': '7', 'name': 'Faculty of Pharmacy'},
                 {'id': '8', 'name': 'Faculty of Science'},
                 {'id': '9', 'name': 'Faculty of Social Sciences'},
+                {'id': '1', 'name': 'Library'},
             ],
             'courses': [],
             'customFields': [{'name': 'CUST_Sex', 'label': 'Sex'}],
