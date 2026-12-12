@@ -966,6 +966,30 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.send_json(check_opac_userid_available(uid))
             return
 
+        # 8E. LOGGED-IN PATRON E-MEMBERSHIP CARD (GET - REQUIRES PORTAL LOGIN)
+        elif parsed.path == '/api/opac-membership/my-card':
+            user = self._current_user()
+            if not user:
+                self.send_json({'error': 'Please sign in to your UNILAG Library Portal account to access and print your E-Membership Card.', 'login_required': True}, status=401)
+                return
+            card = auth.get_patron_membership_card(user, opac_check_fn=check_opac_userid_available)
+            if not card:
+                self.send_json({
+                    'has_card': False,
+                    'current_session': auth.current_academic_session(),
+                    'user': {'email': user.get('email', ''), 'full_name': user.get('full_name', ''), 'matric_number': user.get('matric_number', '')}
+                })
+                return
+            self.send_json({'has_card': True, 'card': card})
+            return
+
+        # 8F. STAFF ADMIN E-MEMBERSHIP CARDS & GATE SCANS (GET - REQUIRES ADMIN)
+        elif parsed.path == '/api/admin/memberships':
+            if not self._require_admin():
+                return
+            self.send_json(auth.admin_list_memberships())
+            return
+
         # 9. CONTACT MESSAGES & INQUIRIES API (GET - requires Staff Admin)
         elif parsed.path in ['/api/contact', '/api/messages']:
             if not self._require_admin():
@@ -1545,30 +1569,36 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 return
 
             user_id = re.sub(r'[^a-zA-Z0-9/_-]', '', str(body.get('UserId', '')).strip())[:40]
+            title_prefix = str(body.get('Title', '')).strip()[:20]
             first_name = str(body.get('FirstName', '')).strip()[:80]
             middle_name = str(body.get('MiddleName', '')).strip()[:80]
             last_name = str(body.get('LastName', '')).strip()[:80]
             login_id = re.sub(r'[^a-zA-Z0-9._@-]', '', str(body.get('LoginId', '') or user_id).strip())[:60]
             user_type = str(body.get('UserType', '')).strip()
             department = str(body.get('Department', '')).strip()
+            faculty_name = str(body.get('FacultyName', '')).strip()[:120]
             course = str(body.get('Course', '')).strip()
+            course_name = str(body.get('CourseName', '')).strip()[:120]
             email1 = str(body.get('Email1', '')).strip()[:120]
             alt_email = str(body.get('AlternateEmail', '')).strip()[:120]
             mobile = re.sub(r'[^0-9+\-\s()]', '', str(body.get('Mobile', '')).strip())[:30]
             phone = re.sub(r'[^0-9+\-\s()]', '', str(body.get('Phone', '')).strip())[:30]
+            hall_res = str(body.get('HallOfResidence', '')).strip()[:120]
             addr1 = str(body.get('Address1', '')).strip()[:160]
             addr2 = str(body.get('Address2', '')).strip()[:160]
+            home_addr = str(body.get('HomeAddress', '')).strip()[:180]
             city = str(body.get('City', 'Lagos')).strip()[:80]
             state = str(body.get('State', 'Lagos')).strip()[:80]
             country = str(body.get('Country', 'Nigeria')).strip()[:80]
             zipcode = str(body.get('ZipCode', '')).strip()[:20]
             sex = str(body.get('CUST_Sex', '')).strip()[:20]
+            is_renewal = bool(body.get('is_renewal'))
 
             if not user_id or len(user_id) < 3:
                 self.send_json({'error': 'Valid Matriculation Number or Staff ID is required.'}, status=400)
                 return
             if not first_name or not last_name:
-                self.send_json({'error': 'First Name and Last Name are required.'}, status=400)
+                self.send_json({'error': 'First Name and Surname are required.'}, status=400)
                 return
             if user_type not in _OPAC_ALLOWED_USER_TYPES:
                 self.send_json({'error': 'Invalid patron category selected.'}, status=400)
@@ -1579,28 +1609,33 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             if not mobile:
                 self.send_json({'error': 'A mobile phone number is required.'}, status=400)
                 return
+            if not body.get('AgreedRegulations'):
+                self.send_json({'error': 'Please agree to observe all University of Lagos Library regulations.'}, status=400)
+                return
 
-            # Validate optional passport photo (base64 data URL, max 2 MB, JPEG/PNG only)
+            # Validate passport photo (required for E-Membership Card, max 2 MB, JPEG/PNG only)
             file_part = None
             photo_b64 = str(body.get('photo_base64', '') or '').strip()
-            if photo_b64:
-                m_img = re.match(r'^data:(image/(?:jpeg|png));base64,(.+)$', photo_b64, re.S)
-                if not m_img:
-                    self.send_json({'error': 'Passport photograph must be a JPEG or PNG image.'}, status=400)
-                    return
-                import base64 as _b64
-                try:
-                    raw_img = _b64.b64decode(m_img.group(2), validate=True)
-                except Exception:
-                    self.send_json({'error': 'Invalid passport photograph encoding.'}, status=400)
-                    return
-                if len(raw_img) > 2 * 1024 * 1024:
-                    self.send_json({'error': 'Passport photograph exceeds 2 MB limit.'}, status=400)
-                    return
-                ext = 'png' if m_img.group(1) == 'image/png' else 'jpg'
-                file_part = {'bytes': raw_img, 'content_type': m_img.group(1), 'filename': f'{user_id}.{ext}'}
+            if not photo_b64:
+                self.send_json({'error': 'Please upload a clear passport photograph (JPEG or PNG, max 2 MB) for your E-Membership Card.'}, status=400)
+                return
+            m_img = re.match(r'^data:(image/(?:jpeg|png));base64,(.+)$', photo_b64, re.S)
+            if not m_img:
+                self.send_json({'error': 'Passport photograph must be a JPEG or PNG image.'}, status=400)
+                return
+            import base64 as _b64
+            try:
+                raw_img = _b64.b64decode(m_img.group(2), validate=True)
+            except Exception:
+                self.send_json({'error': 'Invalid passport photograph encoding.'}, status=400)
+                return
+            if len(raw_img) > 2 * 1024 * 1024:
+                self.send_json({'error': 'Passport photograph exceeds 2 MB limit.'}, status=400)
+                return
+            ext = 'png' if m_img.group(1) == 'image/png' else 'jpg'
+            file_part = {'bytes': raw_img, 'content_type': m_img.group(1), 'filename': f'{user_id}.{ext}'}
 
-            # Format dates as MM/DD/YYYY (NewGenLib jQuery UI datepicker standard)
+            # Format dates as MM/DD/YYYY (NewGenLib jQuery UI datepicker standard, 1-year annual session)
             today = datetime.date.today()
             start_date = str(body.get('StartDate', '')).strip() or today.strftime('%m/%d/%Y')
             try:
@@ -1609,96 +1644,123 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 end_default = (today + datetime.timedelta(days=365)).strftime('%m/%d/%Y')
             last_date = str(body.get('LastDate', '')).strip() or end_default
 
-            # Verify Matric/User ID is not already registered in OPAC first
+            # Check Matric/User ID against live OPAC (read-only OPID=32)
             id_check = check_opac_userid_available(user_id)
             if not id_check.get('ok'):
                 self.send_json({'error': id_check.get('error') or 'OPAC server unavailable.'}, status=503)
                 return
-            if id_check.get('taken'):
-                self.send_json({'error': f'User ID / Matric Number "{user_id}" is already registered in UNILAG OPAC.'}, status=409)
+
+            opac_already_exists = bool(id_check.get('taken'))
+            if opac_already_exists and not is_renewal:
+                self.send_json({
+                    'error': f'Matric/Staff ID "{user_id}" is already registered in UNILAG OPAC. If you are renewing for the {auth.current_academic_session()} academic session, check "Annual Session Renewal" and submit.'
+                }, status=409)
                 return
 
-            # Submit cleanly to official NewGenLib SignUpServlet over server-to-server campus link
-            try:
-                cj = CookieJar()
-                opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
-                opener.open(f'{_OPAC_BASE}/OPAC2Utility?From=Library&LibraryId=1&OPID=29', timeout=8).read()
+            # Submit cleanly to official NewGenLib SignUpServlet only for new OPAC registrations
+            opac_ok = opac_already_exists
+            if not opac_already_exists:
+                try:
+                    cj = CookieJar()
+                    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+                    opener.open(f'{_OPAC_BASE}/OPAC2Utility?From=Library&LibraryId=1&OPID=29', timeout=8).read()
 
-                fields = [
-                    ('OPID', '1'),
-                    ('From', 'Library'),
-                    ('NEWMEM', ''),
-                    ('UserId', user_id),
-                    ('FirstName', first_name),
-                    ('MiddleName', middle_name),
-                    ('LastName', last_name),
-                    ('LoginId', login_id),
-                    ('UserType', user_type),
-                    ('Department', department),
-                    ('Course', course),
-                    ('Address1', addr1),
-                    ('Address2', addr2),
-                    ('City', city),
-                    ('State', state),
-                    ('Country', country),
-                    ('ZipCode', zipcode),
-                    ('Email1', email1),
-                    ('AlternateEmail', alt_email),
-                    ('Phone', phone),
-                    ('Mobile', mobile),
-                    ('StartDate', start_date),
-                    ('LastDate', last_date),
-                    ('CUST_Sex', sex),
-                ]
-                boundary, payload_bytes = _build_multipart_form(fields, file_field=file_part)
-                req = urllib.request.Request(
-                    f'{_OPAC_BASE}/SignUpServlet',
-                    data=payload_bytes,
-                    method='POST',
-                    headers={
-                        'Content-Type': f'multipart/form-data; boundary={boundary}',
-                        'Referer': f'{_OPAC_BASE}/OPAC2Utility?From=Library&LibraryId=1&OPID=29',
-                    }
-                )
-                resp = opener.open(req, timeout=12)
-                resp_html = resp.read().decode('utf-8', errors='replace')
-                opac_ok = (resp.status == 200) and ('fail' not in resp_html.lower()[:400] or 'success' in resp_html.lower())
-            except Exception as e:
-                print('OPAC SignUpServlet Proxy Error:', e)
-                self.send_json({'error': 'Could not reach UNILAG OPAC registration server. You may retry or register directly at the Main Library Circulation Desk.'}, status=502)
-                return
+                    fields = [
+                        ('OPID', '1'),
+                        ('From', 'Library'),
+                        ('NEWMEM', ''),
+                        ('UserId', user_id),
+                        ('FirstName', first_name),
+                        ('MiddleName', middle_name),
+                        ('LastName', last_name),
+                        ('LoginId', login_id),
+                        ('UserType', user_type),
+                        ('Department', department),
+                        ('Course', course),
+                        ('Address1', addr1 or hall_res),
+                        ('Address2', addr2 or home_addr),
+                        ('City', city),
+                        ('State', state),
+                        ('Country', country),
+                        ('ZipCode', zipcode),
+                        ('Email1', email1),
+                        ('AlternateEmail', alt_email),
+                        ('Phone', phone),
+                        ('Mobile', mobile),
+                        ('StartDate', start_date),
+                        ('LastDate', last_date),
+                        ('CUST_Sex', sex),
+                    ]
+                    boundary, payload_bytes = _build_multipart_form(fields, file_field=file_part)
+                    req = urllib.request.Request(
+                        f'{_OPAC_BASE}/SignUpServlet',
+                        data=payload_bytes,
+                        method='POST',
+                        headers={
+                            'Content-Type': f'multipart/form-data; boundary={boundary}',
+                            'Referer': f'{_OPAC_BASE}/OPAC2Utility?From=Library&LibraryId=1&OPID=29',
+                        }
+                    )
+                    resp = opener.open(req, timeout=12)
+                    resp_html = resp.read().decode('utf-8', errors='replace')
+                    opac_ok = (resp.status == 200) and ('fail' not in resp_html.lower()[:400] or 'success' in resp_html.lower())
+                except Exception as e:
+                    print('OPAC SignUpServlet Proxy Error:', e)
+                    self.send_json({'error': 'Could not reach UNILAG OPAC registration server. Please retry shortly or visit the Main Library Circulation Desk.'}, status=502)
+                    return
 
-            ref_code = f"ULM-{today.strftime('%Y%m%d')}-{user_id[-4:].upper()}"
-            receipt = {
-                'reference': ref_code,
-                'user_id': user_id,
+            # Save full E-Membership Card record in SQLite (annual session + unique HMAC QR token)
+            personal_names = ' '.join(p for p in [first_name, middle_name] if p)
+            full_name = ' '.join(p for p in [title_prefix, last_name.upper(), personal_names] if p)
+            card_rec = auth.create_opac_membership({
+                'user_id_opac': user_id,
                 'login_id': login_id,
-                'full_name': ' '.join(p for p in [first_name, middle_name, last_name] if p),
-                'patron_category': _OPAC_ALLOWED_USER_TYPES.get(user_type, user_type),
-                'department_id': department,
+                'title': title_prefix,
+                'surname': last_name,
+                'personal_names': personal_names,
+                'full_name': full_name,
+                'sex': sex,
+                'patron_category_id': user_type,
+                'patron_category_name': _OPAC_ALLOWED_USER_TYPES.get(user_type, user_type),
+                'faculty_id': department,
+                'faculty_name': faculty_name,
                 'course_id': course,
+                'course_name': course_name,
                 'email': email1,
-                'submitted_at': datetime.datetime.utcnow().isoformat() + 'Z',
+                'alt_email': alt_email,
+                'mobile': mobile,
+                'phone': phone,
+                'hall_of_residence': hall_res,
+                'lagos_address': addr1,
+                'home_address': home_addr or addr2,
+                'photo_data_uri': photo_b64,
+                'academic_session': auth.current_academic_session(),
+                'start_date': start_date,
+                'end_date': last_date,
                 'opac_synced': opac_ok,
-            }
-            try:
-                app_file = os.path.join(DIRECTORY, 'data', 'membership_applications.json')
-                existing = []
-                if os.path.exists(app_file):
-                    with open(app_file, 'r', encoding='utf-8') as f:
-                        existing = json.load(f)
-                if not isinstance(existing, list):
-                    existing = []
-                existing.insert(0, receipt)
-                with open(app_file, 'w', encoding='utf-8') as f:
-                    json.dump(existing[:500], f, indent=2)
-            except Exception:
-                pass
-            auth.log_activity(None, email1, receipt['full_name'], receipt['patron_category'], 'PATRON', 'OPAC_MEMBERSHIP_REGISTER', 'membership.html', f'Ref {ref_code} / ID {user_id}', ip, ua)
+                'auto_approved': opac_already_exists,
+                'approved_by': 'OPAC_LIVE_SYNC' if opac_already_exists else ''
+            })
+
+            auth.log_activity(None, email1, full_name, user_id, 'PATRON', 'OPAC_MEMBERSHIP_REGISTER', 'membership.html',
+                              f"Card {card_rec['card_number']} | Session {card_rec['academic_session']} | Status {card_rec['opac_status']}", ip, ua)
             self.send_json({
                 'success': True,
-                'receipt': receipt,
-                'message': 'Your UNILAG OPAC library membership pre-registration has been submitted. Visit the Circulation Desk at the Main Library (or Education / College of Medicine Library) with your UNILAG ID card and course registration slip to collect your physical Library Card.'
+                'receipt': {
+                    'reference': card_rec['card_number'],
+                    'user_id': user_id,
+                    'login_id': login_id,
+                    'full_name': full_name,
+                    'patron_category': _OPAC_ALLOWED_USER_TYPES.get(user_type, user_type),
+                    'academic_session': card_rec['academic_session'],
+                    'valid_until': last_date,
+                    'opac_status': card_rec['opac_status'],
+                    'email': email1,
+                },
+                'message': (
+                    'Your Library Membership registration for the {0} academic session has been submitted to UNILAG OPAC. '
+                    'Once accepted in OPAC, sign in to your UNILAG Library Portal account to view, download, and print your official E-Membership Card with your unique QR code.'
+                ).format(card_rec['academic_session'])
             })
             return
 
@@ -2076,6 +2138,38 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             if not self._require_admin():
                 return
             res, code = auth.admin_update_user_status(body.get('user_id', 0), body.get('status', ''))
+            self.send_json(res, status=code)
+            return
+
+        elif parsed.path == '/api/admin/users/verify':
+            if not self._require_admin():
+                return
+            res, code = auth.admin_verify_user(body.get('user_id', 0), self._client_ip(), self.headers.get('User-Agent', ''))
+            self.send_json(res, status=code)
+            return
+
+        elif parsed.path == '/api/admin/memberships/status':
+            if not self._require_admin():
+                return
+            res, code = auth.admin_set_membership_status(
+                body.get('membership_id', 0),
+                body.get('status', ''),
+                self._client_ip(),
+                self.headers.get('User-Agent', '')
+            )
+            self.send_json(res, status=code)
+            return
+
+        elif parsed.path == '/api/admin/card/scan':
+            if not self._require_admin():
+                return
+            res, code = auth.admin_verify_and_log_card_scan(
+                body.get('code', ''),
+                body.get('event_type', 'VERIFY_ONLY'),
+                body.get('notes', ''),
+                self._client_ip(),
+                self.headers.get('User-Agent', '')
+            )
             self.send_json(res, status=code)
             return
 

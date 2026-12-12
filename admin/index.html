@@ -787,6 +787,17 @@
         </svg>
         Patron Accounts &amp; Activity <span class="tab-badge" id="patronsTotalBadge">0</span>
       </button>
+      <button class="tab-btn" onclick="switchTab('ecards')" id="tabEcardsBtn">
+        <svg class="tab-ico" viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" fill="none"
+          stroke-width="2">
+          <rect x="2" y="4" width="20" height="16" rx="2" />
+          <circle cx="8" cy="11" r="2.2" />
+          <path d="M5.5 16c.6-1.4 1.5-2 2.5-2s1.9.6 2.5 2" />
+          <line x1="13" y1="9" x2="19" y2="9" />
+          <line x1="13" y1="13" x2="19" y2="13" />
+        </svg>
+        E-Cards &amp; Gate QR <span class="tab-badge" id="ecardsPendingBadge">0</span>
+      </button>
       <button class="tab-btn" onclick="switchTab('sentinel')" id="tabSentinelBtn">
         <svg class="tab-ico" viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" fill="none"
           stroke-width="2">
@@ -1117,6 +1128,79 @@ DJ igpublish.com</pre>
       </div>
     </div>
 
+    <!-- PANEL 8A: E-MEMBERSHIP CARDS & LIBRARY GATE QR SCANNER -->
+    <div class="panel" id="panelEcards">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin-bottom:18px">
+        <div class="data-card" style="margin:0;padding:14px 16px">
+          <div class="mono" style="font-size:0.7rem;color:rgba(13,11,10,0.55)">ACTIVE ACADEMIC SESSION</div>
+          <div style="font-size:1.55rem;font-family:var(--serif);color:var(--oxblood)" id="ecCurSession">...</div>
+        </div>
+        <div class="data-card" style="margin:0;padding:14px 16px">
+          <div class="mono" style="font-size:0.7rem;color:rgba(13,11,10,0.55)">TOTAL E-MEMBERSHIPS</div>
+          <div style="font-size:1.7rem;font-family:var(--serif)" id="ecTotalCount">0</div>
+        </div>
+        <div class="data-card" style="margin:0;padding:14px 16px">
+          <div class="mono" style="font-size:0.7rem;color:rgba(13,11,10,0.55)">ACTIVE APPROVED CARDS</div>
+          <div style="font-size:1.7rem;font-family:var(--serif);color:#1B5E20" id="ecApprovedCount">0</div>
+        </div>
+        <div class="data-card" style="margin:0;padding:14px 16px">
+          <div class="mono" style="font-size:0.7rem;color:rgba(13,11,10,0.55)">PENDING OPAC ACCEPTANCE</div>
+          <div style="font-size:1.7rem;font-family:var(--serif);color:#B45309" id="ecPendingCount">0</div>
+        </div>
+      </div>
+
+      <!-- QR Scanner & Library Check-In / Check-Out / Borrowing Desk -->
+      <div class="data-card" style="border-left:4px solid var(--oxblood);margin-bottom:20px">
+        <div class="mono" style="color:var(--oxblood);font-size:0.72rem;letter-spacing:0.14em;margin-bottom:4px">
+          LIBRARY GATE &amp; CIRCULATION DESK TRACKER
+        </div>
+        <h3 style="font-family:var(--serif);font-size:1.55rem;margin-bottom:6px">Scan Patron E-Membership QR Code</h3>
+        <p style="font-size:0.85rem;color:rgba(13,11,10,0.72);margin-bottom:14px;line-height:1.5">
+          Use a USB barcode/QR scanner, phone camera scan link, or type a Patron Card Number / Matric No. / Staff ID below to verify card validity and log library entry, exit, or book borrowing.
+        </p>
+        <div style="display:grid;grid-template-columns:2fr 1.5fr;gap:12px;margin-bottom:12px">
+          <div>
+            <label for="ecardScanInput" style="display:block;font-size:0.72rem;font-family:var(--mono);text-transform:uppercase;color:#555;margin-bottom:4px">QR Token / Card No. / Matric or Staff ID</label>
+            <input type="text" id="ecardScanInput" placeholder="Scan QR code or type e.g. UNILAG-2026-... or 210401001"
+              style="width:100%;padding:10px 12px;border:1px solid #cfc7b8;border-radius:4px;font-size:0.9rem;background:#FAF8F4"
+              onkeydown="if(event.key==='Enter'){event.preventDefault();runEcardScan('VERIFY_ONLY');}">
+          </div>
+          <div>
+            <label for="ecardScanNotes" style="display:block;font-size:0.72rem;font-family:var(--mono);text-transform:uppercase;color:#555;margin-bottom:4px">Optional Book Title / Call No. / Gate Note</label>
+            <input type="text" id="ecardScanNotes" placeholder="e.g. Main Gate, or Call No. QA76.73 / Book Title"
+              style="width:100%;padding:10px 12px;border:1px solid #cfc7b8;border-radius:4px;font-size:0.9rem;background:#fff">
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button type="button" class="btn-sm" style="background:#1F2937;color:#fff;padding:9px 15px" onclick="runEcardScan('VERIFY_ONLY')">Verify Card</button>
+          <button type="button" class="btn-sm" style="background:#166534;color:#fff;padding:9px 15px" onclick="runEcardScan('CHECK_IN')">Check In (Entry)</button>
+          <button type="button" class="btn-sm" style="background:#0F4C81;color:#fff;padding:9px 15px" onclick="runEcardScan('CHECK_OUT')">Check Out (Exit)</button>
+          <button type="button" class="btn-sm" style="background:#6C0000;color:#fff;padding:9px 15px" onclick="runEcardScan('BOOK_BORROW')">Log Book Borrow</button>
+          <button type="button" class="btn-sm" style="background:#9A6E0A;color:#fff;padding:9px 15px" onclick="runEcardScan('BOOK_RETURN')">Log Book Return</button>
+          <button type="button" class="btn-sm" style="background:#fff;border:1px solid var(--line);padding:9px 14px;margin-left:auto" onclick="loadEcardsPanel()">Refresh All</button>
+        </div>
+        <div id="ecardScanResult" style="margin-top:16px"></div>
+      </div>
+
+      <!-- Membership Cards Registry -->
+      <div class="filter-bar">
+        <div class="pill-group" id="ecardFilterPills">
+          <button class="pill-btn active" onclick="filterEcards('ALL', this)">All Cards</button>
+          <button class="pill-btn" onclick="filterEcards('PENDING_OPAC', this)">Pending OPAC</button>
+          <button class="pill-btn" onclick="filterEcards('APPROVED', this)">Approved</button>
+          <button class="pill-btn" onclick="filterEcards('EXPIRED', this)">Expired</button>
+        </div>
+        <input type="text" id="ecardSearchBox" placeholder="Filter by name, matric ID, faculty..."
+          oninput="renderEcardsList()"
+          style="padding:7px 12px;border:1px solid var(--line);border-radius:4px;min-width:240px;font-size:0.84rem">
+      </div>
+      <div id="ecardsList" style="margin-bottom:24px"></div>
+
+      <!-- Recent Gate & Borrowing Logs -->
+      <h3 style="font-family:var(--serif);font-size:1.4rem;margin:16px 0 10px">Recent Library Check-In, Check-Out &amp; Book Borrowing Log</h3>
+      <div id="ecardScanLogsTable"></div>
+    </div>
+
     <!-- PANEL 8B: SOCIAL MEDIA ACCOUNTS MANAGER -->
     <div class="panel" id="panelSocials">
       <div class="data-card" style="max-width:860px">
@@ -1405,7 +1489,18 @@ DJ igpublish.com</pre>
       loadInquiries();
       loadCmsData();
       loadPatronMonitor();
+      loadEcardsPanel();
       loadSecuritySentinel();
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        const scanTok = (sp.get('scan') || '').trim();
+        if (scanTok) {
+          switchTab('ecards');
+          const inp = document.getElementById('ecardScanInput');
+          if (inp) inp.value = scanTok;
+          runEcardScan('VERIFY_ONLY');
+        }
+      } catch (e) { }
     }
 
     function switchTab(tab) {
@@ -1438,6 +1533,10 @@ DJ igpublish.com</pre>
         document.getElementById('tabPatronsBtn').classList.add('active');
         document.getElementById('panelPatrons').classList.add('active');
         loadPatronMonitor();
+      } else if (tab === 'ecards') {
+        document.getElementById('tabEcardsBtn').classList.add('active');
+        document.getElementById('panelEcards').classList.add('active');
+        loadEcardsPanel();
       } else if (tab === 'sentinel') {
         document.getElementById('tabSentinelBtn').classList.add('active');
         document.getElementById('panelSentinel').classList.add('active');
@@ -2268,6 +2367,7 @@ DJ igpublish.com</pre>
               <div class="dc-item"><span>Last IP / Login</span>${escapeHtml(u.last_ip || 'N/A')} ${u.last_login_at ? '(' + escapeHtml(u.last_login_at.slice(0, 16).replace('T', ' ')) + ')' : ''}</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
+              ${!u.is_verified ? `<button class="btn-sm btn-approve" onclick="verifyPatronManually(${u.id}, '${escapeHtml(u.email)}')">Verify Account</button>` : ''}
               <button class="btn-sm" style="background:#fff;border:1px solid var(--line)" onclick="prefillPatronEmail('${escapeHtml(u.email)}', '${escapeHtml(u.full_name)}')">Send Email Notice</button>
               <button class="btn-sm ${u.status === 'SUSPENDED' ? 'btn-approve' : 'btn-decline'}" onclick="togglePatronStatus(${u.id}, '${nextStatus}')">${nextBtnTxt}</button>
             </div>
@@ -2372,6 +2472,18 @@ DJ igpublish.com</pre>
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ user_id: userId, status: newStatus })
+        });
+        if (res.ok) loadPatronMonitor();
+      } catch (e) { }
+    }
+
+    async function verifyPatronManually(userId, email) {
+      if (!confirm('Manually verify ' + email + ' so they can sign in immediately?')) return;
+      try {
+        const res = await fetch('/api/admin/users/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_id: userId })
         });
         if (res.ok) loadPatronMonitor();
       } catch (e) { }
@@ -2622,6 +2734,232 @@ DJ igpublish.com</pre>
       } finally {
         btn.disabled = false;
       }
+    }
+
+    // E-MEMBERSHIP CARDS & GATE QR SCANNER LOGIC
+    let ecardsData = [];
+    let ecardScansData = [];
+    let ecardFilter = 'ALL';
+
+    async function loadEcardsPanel() {
+      try {
+        const res = await fetch('/api/admin/memberships');
+        if (!res.ok) return;
+        const d = await res.json();
+        ecardsData = d.memberships || [];
+        ecardScansData = d.recent_scans || [];
+        const sEl = document.getElementById('ecCurSession');
+        if (sEl) sEl.textContent = d.current_session || '';
+        const tEl = document.getElementById('ecTotalCount');
+        if (tEl) tEl.textContent = String(d.total || 0);
+        const aEl = document.getElementById('ecApprovedCount');
+        if (aEl) aEl.textContent = String(d.approved_count || 0);
+        const pEl = document.getElementById('ecPendingCount');
+        if (pEl) pEl.textContent = String(d.pending_count || 0);
+        const bEl = document.getElementById('ecardsPendingBadge');
+        if (bEl) bEl.textContent = String(d.pending_count || 0);
+        renderEcardsList();
+        renderEcardScanLogs();
+      } catch (e) {
+        console.warn('E-Cards load error:', e);
+      }
+    }
+
+    function filterEcards(status, btn) {
+      ecardFilter = status;
+      document.querySelectorAll('#ecardFilterPills .pill-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      renderEcardsList();
+    }
+
+    function renderEcardsList() {
+      const box = document.getElementById('ecardsList');
+      if (!box) return;
+      const q = (document.getElementById('ecardSearchBox')?.value || '').trim().toLowerCase();
+      const filtered = ecardsData.filter(m => {
+        const effStatus = m.is_expired ? 'EXPIRED' : (m.opac_status || 'PENDING_OPAC');
+        if (ecardFilter !== 'ALL' && effStatus !== ecardFilter) return false;
+        if (q) {
+          const blob = [m.full_name, m.user_id_opac, m.card_number, m.email, m.faculty_name, m.course_name, m.academic_session].join(' ').toLowerCase();
+          if (!blob.includes(q)) return false;
+        }
+        return true;
+      });
+      if (!filtered.length) {
+        box.innerHTML = '<div class="data-card" style="text-align:center;color:rgba(13,11,10,0.55)">No library E-Membership registrations match this filter yet.</div>';
+        return;
+      }
+      box.innerHTML = filtered.map(m => {
+        const effStatus = m.is_expired ? 'EXPIRED' : (m.opac_status || 'PENDING_OPAC');
+        const stColor = effStatus === 'APPROVED' ? '#166534' : (effStatus === 'PENDING_OPAC' ? '#B45309' : '#B91C1C');
+        const stBg = effStatus === 'APPROVED' ? '#DCFCE7' : (effStatus === 'PENDING_OPAC' ? '#FEF3C7' : '#FEE2E2');
+        const photoHtml = m.photo_data_uri
+          ? `<img src="${escapeHtml(m.photo_data_uri)}" alt="Passport" style="width:58px;height:70px;object-fit:cover;border-radius:4px;border:1px solid #d5cfc2;flex-shrink:0">`
+          : `<div style="width:58px;height:70px;background:#f3efe6;border:1px solid #d5cfc2;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.65rem;color:#777;flex-shrink:0">NO PHOTO</div>`;
+        return `
+          <div class="data-card" style="display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;padding:16px 20px">
+            <div style="display:flex;gap:14px;align-items:flex-start;min-width:280px;flex:1">
+              ${photoHtml}
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+                  <strong style="font-size:1rem;color:#111">${escapeHtml(m.full_name || ((m.surname || '') + ' ' + (m.personal_names || '')))}</strong>
+                  <span style="font-family:var(--mono);font-size:0.7rem;padding:2px 8px;border-radius:99px;font-weight:700;background:${stBg};color:${stColor}">${escapeHtml(effStatus)}</span>
+                  <span style="font-family:var(--mono);font-size:0.7rem;padding:2px 8px;border-radius:99px;background:#F3EFE6;color:#6C0000">${escapeHtml(m.academic_session || '')}</span>
+                </div>
+                <div style="font-size:0.83rem;color:#333;line-height:1.5">
+                  <strong>ID:</strong> ${escapeHtml(m.user_id_opac)} &bull;
+                  <strong>Card No.:</strong> <code>${escapeHtml(m.card_number)}</code> &bull;
+                  <strong>Category:</strong> ${escapeHtml(m.patron_category_name || '')}
+                </div>
+                <div style="font-size:0.8rem;color:#666;line-height:1.45">
+                  ${escapeHtml(m.faculty_name || '')}${m.course_name ? ' / ' + escapeHtml(m.course_name) : ''} &bull;
+                  ${escapeHtml(m.email || '')}${m.mobile ? ' &bull; ' + escapeHtml(m.mobile) : ''}
+                </div>
+                <div style="font-size:0.75rem;color:#777;margin-top:3px">
+                  Valid: ${escapeHtml(m.start_date || '')} to ${escapeHtml(m.end_date || '')}${m.approved_by ? ' &bull; Approved via ' + escapeHtml(m.approved_by) : ''}
+                </div>
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+              ${effStatus !== 'APPROVED' ? `<button class="btn-sm" style="background:#166534;color:#fff" onclick="setEcardStatus(${m.id}, 'APPROVED')">Approve E-Card</button>` : ''}
+              ${effStatus !== 'REVOKED' ? `<button class="btn-sm" style="background:#fff;border:1px solid #B91C1C;color:#B91C1C" onclick="setEcardStatus(${m.id}, 'REVOKED')">Revoke</button>` : ''}
+              <button class="btn-sm" style="background:#FAF7F0;border:1px solid var(--line);color:#222" onclick="loadCardIntoScanner('${escapeHtml(m.card_number)}')">Load in Scanner</button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function loadCardIntoScanner(cardNum) {
+      const inp = document.getElementById('ecardScanInput');
+      if (inp) {
+        inp.value = cardNum;
+        inp.focus();
+      }
+      runEcardScan('VERIFY_ONLY');
+    }
+
+    async function setEcardStatus(membershipId, status) {
+      const msg = status === 'APPROVED'
+        ? 'Approve this patron E-Membership Card so they can view and print it immediately?'
+        : 'Mark this E-Membership Card as ' + status + '?';
+      if (!confirm(msg)) return;
+      try {
+        const res = await fetch('/api/admin/memberships/status', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ membership_id: membershipId, status })
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || 'Update failed');
+        loadEcardsPanel();
+      } catch (e) {
+        alert('Error updating card status: ' + e.message);
+      }
+    }
+
+    async function runEcardScan(eventType) {
+      const code = (document.getElementById('ecardScanInput')?.value || '').trim();
+      const notes = (document.getElementById('ecardScanNotes')?.value || '').trim();
+      const out = document.getElementById('ecardScanResult');
+      if (!code) {
+        out.innerHTML = '<div style="padding:12px;border-radius:4px;background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;font-size:0.86rem">Please scan a QR code or enter a Card Number / Matric / Staff ID first.</div>';
+        return;
+      }
+      out.innerHTML = '<div style="padding:12px;font-size:0.86rem;color:#555">Verifying E-Membership Card...</div>';
+      try {
+        const res = await fetch('/api/admin/card/scan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code, event_type: eventType, notes })
+        });
+        const d = await res.json();
+        if (!res.ok || !d.card) {
+          out.innerHTML = `<div style="padding:14px;border-radius:4px;background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;font-weight:600">${escapeHtml(d.error || 'Card not found.')}</div>`;
+          return;
+        }
+        const c = d.card;
+        const ok = !!d.valid;
+        const bannerBg = ok ? '#DCFCE7' : '#FEE2E2';
+        const bannerBorder = ok ? '#166534' : '#B91C1C';
+        const bannerTitle = ok
+          ? ('VALID ACTIVE E-CARD (' + escapeHtml(c.academic_session) + ')')
+          : (c.is_expired ? 'EXPIRED CARD - ANNUAL RENEWAL REQUIRED' : ('CARD NOT ACTIVE: ' + escapeHtml(c.opac_status)));
+        const evMsg = eventType !== 'VERIFY_ONLY'
+          ? `<div style="margin-top:6px;font-size:0.82rem;font-weight:700;color:#0F4C81">Logged Event: ${escapeHtml(eventType.replace(/_/g, ' '))}${notes ? ' (' + escapeHtml(notes) + ')' : ''}</div>`
+          : '';
+        const photoHtml = c.photo_data_uri
+          ? `<img src="${escapeHtml(c.photo_data_uri)}" alt="Patron Passport" style="width:92px;height:112px;object-fit:cover;border-radius:4px;border:2px solid ${bannerBorder};flex-shrink:0">`
+          : `<div style="width:92px;height:112px;background:#f3efe6;border:2px solid ${bannerBorder};border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;color:#666">NO PHOTO</div>`;
+        const scansHtml = (c.recent_scans || []).length
+          ? `<div style="margin-top:12px;border-top:1px solid rgba(0,0,0,0.08);padding-top:10px">
+               <div class="mono" style="font-size:0.7rem;color:#555;margin-bottom:6px">PATRON RECENT GATE &amp; BORROWING ACTIVITY</div>
+               <div style="display:grid;gap:4px">${c.recent_scans.slice(0, 5).map(s =>
+                 `<div style="font-size:0.8rem;display:flex;justify-content:space-between;gap:10px;background:#fff;padding:5px 8px;border:1px solid #e6e0d4;border-radius:3px">
+                    <span><strong>${escapeHtml(s.event_type.replace(/_/g, ' '))}</strong>${s.notes ? ' - ' + escapeHtml(s.notes) : ''}</span>
+                    <span class="mono" style="font-size:0.73rem;color:#666">${escapeHtml((s.created_at || '').slice(0, 19).replace('T', ' '))}</span>
+                  </div>`
+               ).join('')}</div>
+             </div>`
+          : '';
+        out.innerHTML = `
+          <div style="border:2px solid ${bannerBorder};background:${bannerBg};border-radius:6px;padding:16px">
+            <div style="font-family:var(--mono);font-size:0.78rem;font-weight:800;letter-spacing:0.08em;color:${bannerBorder};margin-bottom:10px">${bannerTitle}</div>
+            <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
+              ${photoHtml}
+              <div style="flex:1;min-width:220px;font-size:0.86rem;line-height:1.55;color:#111">
+                <div style="font-size:1.1rem;font-weight:800;color:#6C0000">${escapeHtml(c.full_name)}</div>
+                <div><strong>Matric / Staff No.:</strong> ${escapeHtml(c.user_id_opac)} &nbsp;|&nbsp; <strong>Card No.:</strong> <code>${escapeHtml(c.card_number)}</code></div>
+                <div><strong>Category:</strong> ${escapeHtml(c.patron_category_name)} &nbsp;|&nbsp; <strong>Faculty:</strong> ${escapeHtml(c.faculty_name)}</div>
+                <div><strong>Dept / Course:</strong> ${escapeHtml(c.course_name || 'N/A')} &nbsp;|&nbsp; <strong>Hall:</strong> ${escapeHtml(c.hall_of_residence || 'N/A')}</div>
+                <div><strong>Valid Period:</strong> ${escapeHtml(c.start_date)} to ${escapeHtml(c.end_date)} &nbsp;|&nbsp; <strong>Email:</strong> ${escapeHtml(c.email)}</div>
+                ${evMsg}
+              </div>
+            </div>
+            ${scansHtml}
+          </div>`;
+        if (eventType !== 'VERIFY_ONLY') {
+          const nInp = document.getElementById('ecardScanNotes');
+          if (nInp) nInp.value = '';
+          loadEcardsPanel();
+        }
+      } catch (e) {
+        out.innerHTML = `<div style="padding:12px;border-radius:4px;background:#FEF2F2;border:1px solid #FECACA;color:#991B1B">Scan failed: ${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    function renderEcardScanLogs() {
+      const box = document.getElementById('ecardScanLogsTable');
+      if (!box) return;
+      if (!ecardScansData.length) {
+        box.innerHTML = '<div class="data-card" style="text-align:center;color:rgba(13,11,10,0.55)">No QR check-ins, check-outs, or book borrowing scans logged yet.</div>';
+        return;
+      }
+      box.innerHTML = `
+        <div class="data-card" style="padding:0;overflow-x:auto">
+          <table style="width:100%;border-collapse:collapse;font-size:0.83rem">
+            <thead>
+              <tr style="background:#FAF7F0;border-bottom:1px solid var(--line);text-align:left">
+                <th style="padding:10px 12px">Timestamp (UTC)</th>
+                <th style="padding:10px 12px">Event</th>
+                <th style="padding:10px 12px">Patron Name</th>
+                <th style="padding:10px 12px">Matric / Staff ID</th>
+                <th style="padding:10px 12px">Card No.</th>
+                <th style="padding:10px 12px">Notes / Book Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${ecardScansData.map(s => `
+                <tr style="border-bottom:1px solid rgba(13,11,10,0.08)">
+                  <td style="padding:8px 12px;font-family:var(--mono);font-size:0.75rem;white-space:nowrap">${escapeHtml((s.created_at || '').slice(0, 19).replace('T', ' '))}</td>
+                  <td style="padding:8px 12px;font-family:var(--mono);font-size:0.74rem;font-weight:700;color:#6C0000">${escapeHtml((s.event_type || '').replace(/_/g, ' '))}</td>
+                  <td style="padding:8px 12px;font-weight:600">${escapeHtml(s.full_name || '')}</td>
+                  <td style="padding:8px 12px;font-family:var(--mono);font-size:0.78rem">${escapeHtml(s.user_id_opac || '')}</td>
+                  <td style="padding:8px 12px;font-family:var(--mono);font-size:0.75rem">${escapeHtml(s.card_number || '')}</td>
+                  <td style="padding:8px 12px">${escapeHtml(s.notes || '-')}</td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`;
     }
 
     function escapeHtml(str) {

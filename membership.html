@@ -4,28 +4,74 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Library Membership Registration (OPAC) | University of Lagos Library</title>
+  <title>Library Membership &amp; E-Membership Card | University of Lagos Library</title>
   <meta name="description"
-    content="Pre-register for University of Lagos Library OPAC membership online. Connected to UNILAG NewGenLib OPAC with live faculty, programme, and Matric/Staff ID verification.">
+    content="Register for University of Lagos Library OPAC membership online (Students & Staff) and sign in to access and print your annual UNILAG Library E-Membership Card with QR tracking.">
   <meta name="theme-color" content="#7A0010">
   <link rel="icon" href="assets/logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
-    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="style2.css">
+  <script src="assets/qrcode.min.js"></script>
   <style>
     .mem-sec {
-      padding: clamp(28px, 4vw, 54px) 0 clamp(48px, 6vw, 80px);
+      padding: clamp(24px, 3.5vw, 46px) 0 clamp(48px, 6vw, 76px);
       background: var(--cream);
+    }
+
+    .mem-tabs {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 14px;
+    }
+
+    .mem-tab {
+      min-height: 44px;
+      padding: 10px 20px;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      background: #FFFFFF;
+      color: var(--ink-70);
+      font-family: var(--sans);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+    }
+
+    .mem-tab:hover {
+      border-color: var(--oxblood);
+      color: var(--oxblood);
+    }
+
+    .mem-tab.active {
+      background: var(--oxblood);
+      border-color: var(--oxblood);
+      color: #FFFFFF;
+    }
+
+    .mem-pane {
+      display: none;
+    }
+
+    .mem-pane.active {
+      display: block;
     }
 
     .mem-grid {
       display: grid;
-      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.38fr);
-      gap: clamp(24px, 3.5vw, 44px);
+      grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.42fr);
+      gap: clamp(24px, 3.5vw, 42px);
       align-items: start;
     }
 
@@ -39,11 +85,11 @@
 
     .mem-side h1 {
       font-family: var(--serif);
-      font-size: clamp(2.2rem, 4.2vw, 3.3rem);
+      font-size: clamp(2.1rem, 4vw, 3.2rem);
       font-weight: 400;
       line-height: 1.05;
       color: var(--ink);
-      margin: 8px 0 6px;
+      margin: 6px 0 4px;
     }
 
     .mem-side h1 em {
@@ -52,7 +98,7 @@
     }
 
     .mem-lead {
-      font-size: 15px;
+      font-size: 14.5px;
       line-height: 1.6;
       color: var(--ink-70);
       max-width: 48ch;
@@ -85,7 +131,7 @@
       border: 1px solid var(--line);
       border-left: 3.5px solid var(--oxblood);
       border-radius: 12px;
-      padding: 15px 17px;
+      padding: 14px 16px;
       font-size: 13.5px;
       line-height: 1.55;
       color: var(--ink-70);
@@ -102,12 +148,12 @@
       background: #FFFFFF;
       border: 1px solid var(--line);
       border-radius: 12px;
-      padding: 16px 18px;
+      padding: 15px 18px;
     }
 
     .mem-steps h2 {
       font-family: var(--sans);
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.06em;
@@ -119,7 +165,7 @@
       padding-left: 18px;
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 6px;
       font-size: 13.5px;
       color: var(--ink-70);
       line-height: 1.5;
@@ -129,19 +175,19 @@
       background: #FFFFFF;
       border: 1px solid var(--line);
       border-radius: 16px;
-      padding: clamp(20px, 3vw, 32px);
+      padding: clamp(20px, 3vw, 30px);
       box-shadow: 0 14px 36px rgba(31, 27, 22, 0.05);
     }
 
     .mem-sec-head {
       font-family: var(--sans);
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.07em;
       color: var(--oxblood);
-      padding-bottom: 8px;
-      margin: 22px 0 14px;
+      padding-bottom: 7px;
+      margin: 20px 0 12px;
       border-bottom: 1px solid var(--line);
     }
 
@@ -244,10 +290,10 @@
     }
 
     .mf-photo-preview {
-      width: 62px;
-      height: 62px;
-      border-radius: 10px;
-      border: 1px dashed rgba(31, 27, 22, 0.26);
+      width: 68px;
+      height: 78px;
+      border-radius: 9px;
+      border: 1.5px dashed rgba(122, 0, 16, 0.35);
       background: #FAF8F4;
       display: flex;
       align-items: center;
@@ -266,12 +312,35 @@
       display: block;
     }
 
+    .mf-check-line {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 11px 13px;
+      background: #FAF8F4;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      margin: 12px 0;
+      font-size: 13.5px;
+      color: var(--ink);
+      line-height: 1.48;
+      cursor: pointer;
+    }
+
+    .mf-check-line input {
+      margin-top: 3px;
+      width: 17px;
+      height: 17px;
+      accent-color: var(--oxblood);
+      flex-shrink: 0;
+    }
+
     .mf-human {
       background: #FAF8F4;
       border: 1px solid rgba(176, 138, 70, 0.4);
       border-radius: 10px;
       padding: 13px 14px;
-      margin: 16px 0;
+      margin: 14px 0;
     }
 
     .mf-human-top {
@@ -345,6 +414,399 @@
       pointer-events: none;
     }
 
+    /* =====================================================================
+       OFFICIAL DIGITAL E-MEMBERSHIP CARD (FRONT + BACK, PRINT-READY)
+       ===================================================================== */
+    .ecard-gate {
+      max-width: 680px;
+      margin: 12px auto;
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-top: 4px solid var(--oxblood);
+      border-radius: 14px;
+      padding: clamp(22px, 4vw, 36px);
+      text-align: center;
+      box-shadow: 0 12px 32px rgba(31, 27, 22, 0.06);
+    }
+
+    .ecard-gate h2 {
+      font-family: var(--serif);
+      font-size: clamp(1.8rem, 3vw, 2.4rem);
+      font-weight: 400;
+      color: var(--ink);
+      margin-bottom: 10px;
+    }
+
+    .ecard-gate p {
+      font-size: 14.5px;
+      color: var(--ink-70);
+      line-height: 1.6;
+      max-width: 54ch;
+      margin: 0 auto 20px;
+    }
+
+    .ecard-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+      padding: 14px 18px;
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+
+    .ecard-sheet-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+      align-items: stretch;
+    }
+
+    .ecard-face {
+      position: relative;
+      background: #FFFFFF;
+      border: 1.5px solid #2A2420;
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 12px 32px rgba(31, 27, 22, 0.1);
+      min-height: 365px;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    /* Faint Official UNILAG Crest Watermark Stamp Behind Card */
+    .ecard-watermark {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .ecard-watermark img {
+      width: 195px;
+      height: 195px;
+      object-fit: contain;
+      opacity: 0.085;
+      filter: grayscale(20%);
+    }
+
+    .ecard-head {
+      position: relative;
+      z-index: 2;
+      background: linear-gradient(120deg, #7A0010 0%, #56000B 100%);
+      color: #FFFFFF;
+      padding: 12px 16px;
+      border-bottom: 3px solid #C59B27;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .ecard-head-l {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .ecard-head-l img {
+      width: 38px;
+      height: 38px;
+      background: #FFFFFF;
+      border-radius: 50%;
+      padding: 2px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+
+    .ecard-head-l h3 {
+      font-family: var(--sans);
+      font-size: 13.5px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      margin: 0;
+      color: #FFFFFF;
+      line-height: 1.15;
+    }
+
+    .ecard-head-l span {
+      display: block;
+      font-family: var(--serif);
+      font-style: italic;
+      font-size: 13px;
+      color: #F7E5AE;
+      margin-top: 1px;
+    }
+
+    .ecard-session-pill {
+      background: #C59B27;
+      color: #1B1713;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 6px;
+      white-space: nowrap;
+      letter-spacing: 0.04em;
+    }
+
+    .ecard-body {
+      position: relative;
+      z-index: 2;
+      padding: 14px 16px;
+      flex: 1;
+      display: grid;
+      grid-template-columns: 112px minmax(0, 1fr) 114px;
+      gap: 14px;
+      align-items: start;
+    }
+
+    .ecard-photo-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      position: relative;
+    }
+
+    .ecard-photo-frame {
+      width: 108px;
+      height: 128px;
+      border: 2px solid #7A0010;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #F4F0E8;
+      position: relative;
+    }
+
+    .ecard-photo-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* Faint Official Circular Stamp Overlapping Corner of Passport */
+    .ecard-seal-stamp {
+      position: absolute;
+      right: -10px;
+      bottom: 24px;
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      border: 2px dashed rgba(122, 0, 16, 0.55);
+      background: rgba(255, 255, 255, 0.72);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 6.5px;
+      font-weight: 700;
+      color: rgba(122, 0, 16, 0.78);
+      line-height: 1.15;
+      transform: rotate(-14deg);
+      pointer-events: none;
+    }
+
+    .ecard-cat-tag {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      background: #FAF3F4;
+      color: #7A0010;
+      border: 1px solid rgba(122, 0, 16, 0.25);
+      border-radius: 4px;
+      padding: 2px 6px;
+      text-align: center;
+      width: 100%;
+    }
+
+    .ecard-fields {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 11.5px;
+      line-height: 1.32;
+    }
+
+    .ec-row {
+      border-bottom: 1px dotted rgba(31, 27, 22, 0.22);
+      padding-bottom: 3px;
+    }
+
+    .ec-lbl {
+      font-family: var(--mono);
+      font-size: 8.8px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #6B6058;
+      display: block;
+    }
+
+    .ec-val {
+      font-weight: 700;
+      color: #1B1713;
+      font-size: 12px;
+      word-break: break-word;
+    }
+
+    .ec-val.surname {
+      font-size: 13.5px;
+      letter-spacing: 0.03em;
+      color: #7A0010;
+    }
+
+    .ecard-qr-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      text-align: center;
+    }
+
+    .ecard-qr-box {
+      width: 106px;
+      height: 106px;
+      padding: 5px;
+      background: #FFFFFF;
+      border: 1.5px solid #1B1713;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ecard-qr-box svg {
+      width: 94px !important;
+      height: 94px !important;
+      display: block;
+    }
+
+    .ecard-qr-code-lbl {
+      font-family: var(--mono);
+      font-size: 8.5px;
+      font-weight: 600;
+      color: #1B1713;
+      word-break: break-all;
+      line-height: 1.25;
+    }
+
+    .ecard-qr-hint {
+      font-size: 8.5px;
+      color: #6B6058;
+      line-height: 1.25;
+    }
+
+    .ecard-foot {
+      position: relative;
+      z-index: 2;
+      background: #FAF8F4;
+      border-top: 1px solid rgba(31, 27, 22, 0.14);
+      padding: 8px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 9.8px;
+      color: #4A433D;
+    }
+
+    /* BACK FACE (Official Recommendation & 4-Session Stamp Grid) */
+    .ecard-back-body {
+      position: relative;
+      z-index: 2;
+      padding: 14px 16px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ecard-rec-title {
+      text-align: center;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: #7A0010;
+      border-bottom: 1.5px solid #7A0010;
+      padding-bottom: 5px;
+    }
+
+    .ecard-rec-text {
+      font-size: 11px;
+      line-height: 1.45;
+      color: #26211D;
+    }
+
+    .ecard-stamp-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 9.2px;
+    }
+
+    .ecard-stamp-table td {
+      border: 1px solid #3A322C;
+      padding: 6px 5px;
+      vertical-align: top;
+      height: 62px;
+      position: relative;
+    }
+
+    .ecard-stamp-table .st-lbl {
+      font-weight: 700;
+      color: #3A322C;
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .ecard-digital-stamp {
+      display: inline-block;
+      border: 1.5px solid rgba(122, 0, 16, 0.65);
+      border-radius: 4px;
+      padding: 2px 4px;
+      font-family: var(--mono);
+      font-size: 7.5px;
+      font-weight: 700;
+      color: rgba(122, 0, 16, 0.85);
+      background: rgba(250, 243, 244, 0.85);
+      transform: rotate(-5deg);
+      margin-top: 3px;
+      line-height: 1.2;
+    }
+
+    .ecard-back-rules {
+      font-size: 9.5px;
+      color: #574E45;
+      line-height: 1.4;
+      margin-top: auto;
+    }
+
+    .ecard-scans-box {
+      margin-top: 22px;
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 18px 20px;
+    }
+
+    @media (max-width: 1120px) {
+      .ecard-sheet-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
     @media (max-width: 960px) {
       .mem-grid {
         grid-template-columns: 1fr;
@@ -357,6 +819,57 @@
       .mf-grid-2,
       .mf-grid-3 {
         grid-template-columns: 1fr;
+      }
+
+      .ecard-body {
+        grid-template-columns: 96px minmax(0, 1fr);
+      }
+
+      .ecard-qr-col {
+        grid-column: 1 / -1;
+        flex-direction: row;
+        text-align: left;
+        justify-content: flex-start;
+      }
+    }
+
+    /* Clean Print Mode: Prints ONLY Front & Back E-Membership Cards */
+    @media print {
+      .topbar,
+      .site-head,
+      .mem-tabs,
+      .ecard-toolbar,
+      .ecard-scans-box,
+      .foot,
+      #ogbon-fab,
+      #ogbon-drawer,
+      #paneRegister {
+        display: none !important;
+      }
+
+      body,
+      .mem-sec {
+        background: #FFFFFF !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+
+      .wrap {
+        max-width: 100% !important;
+        padding: 8mm !important;
+      }
+
+      .ecard-sheet-grid {
+        display: grid !important;
+        grid-template-columns: 1fr !important;
+        gap: 10mm !important;
+        max-width: 155mm !important;
+        margin: 0 auto !important;
+      }
+
+      .ecard-face {
+        box-shadow: none !important;
+        break-inside: avoid;
       }
     }
   </style>
@@ -415,216 +928,260 @@
 
   <main class="mem-sec">
     <div class="wrap">
-      <div class="mem-grid">
-        <aside class="mem-side">
-          <div class="crumbs"><a href="index.html">Home</a> &middot; <a href="services.html">Services</a> &middot; <span>Library Membership</span></div>
-          <h1>Library Membership<br><em>Registration</em></h1>
-          <p class="mem-lead">
-            Pre-register your University of Lagos Library OPAC membership profile online. Fields, faculties, and academic programmes sync directly with the official UNILAG NewGenLib OPAC database.
-          </p>
+      <!-- Top Mode Tabs -->
+      <div class="mem-tabs" role="tablist">
+        <button type="button" class="mem-tab active" id="tabRegBtn" role="tab" aria-selected="true">
+          Library Membership Registration (No Login Required)
+        </button>
+        <button type="button" class="mem-tab" id="tabCardBtn" role="tab" aria-selected="false">
+          My E-Membership Card &amp; Print (Login Required)
+        </button>
+      </div>
 
-          <div class="mem-status-pill" id="opacMetaBadge">
-            <span class="mem-status-dot"></span>
-            <span>Connecting to UNILAG OPAC metadata...</span>
-          </div>
-
-          <div class="mem-note-card">
-            <strong>Physical Library Cards Are Issued Only at the Library</strong>
-            Submitting this form registers your borrower profile in the UNILAG OPAC system. To receive your physical Library Card for borrowing books, visit the Circulation Desk at the Main Library, Faculty of Education Library, or College of Medicine Library with your UNILAG ID card and current course registration slip.
-          </div>
-
-          <div class="mem-steps">
-            <h2>Registration Steps</h2>
-            <ol>
-              <li>Enter your UNILAG Matriculation Number or Staff ID and click <strong>Check ID</strong> to confirm availability in OPAC.</li>
-              <li>Select your Patron Category, Faculty/Department, and Programme/Course from the live OPAC registry.</li>
-              <li>Complete your contact details, pass human verification, and submit to receive your printable reference slip.</li>
-              <li>Present your slip and UNILAG ID card at the Circulation Desk to collect your physical Library Card.</li>
-            </ol>
-          </div>
-
-          <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <a class="btn btn--sm btn--ghost" href="login.html">Portal Sign In (Databases &amp; AI)</a>
-            <a class="btn btn--sm btn--ghost" href="http://librarydb.unilag.edu.ng/newgenlibctxt/OPAC2Utility?From=Library&LibraryId=1&OPID=29" target="_blank" rel="noopener">Direct OPAC Page &rarr;</a>
-          </div>
-        </aside>
-
-        <section class="mem-card">
-          <div id="memAlert" class="mf-alert" role="alert"></div>
-
-          <!-- Printable Receipt View -->
-          <div id="memReceipt" class="mf-receipt">
-            <div class="mono" style="color:var(--oxblood);font-weight:600;margin-bottom:6px">UNILAG LIBRARY OPAC PRE-REGISTRATION SLIP</div>
-            <h2 style="font-family:var(--serif);font-size:1.9rem;font-weight:400;margin-bottom:6px">Membership Application Submitted</h2>
-            <p style="font-size:14px;color:var(--ink-70);line-height:1.55">
-              Your OPAC membership registration has been forwarded to the University of Lagos Library OPAC system. Print or save this slip and present it with your UNILAG ID card at the Circulation Desk to collect your physical Library Card.
+      <!-- ==================== PANE 1: REGISTRATION FORM (NO LOGIN NEEDED) ==================== -->
+      <div class="mem-pane active" id="paneRegister">
+        <div class="mem-grid">
+          <aside class="mem-side">
+            <div class="crumbs"><a href="index.html">Home</a> &middot; <a href="services.html">Services</a> &middot; <span>Library Membership</span></div>
+            <h1>Library Membership<br><em>Registration</em></h1>
+            <p class="mem-lead">
+              Register as a University of Lagos Library borrower (Students &amp; Staff) without logging into the portal first. Once accepted in the UNILAG OPAC system, sign in to access and print your annual <strong>Digital E-Membership Card</strong> with your passport photo and unique tracking QR code.
             </p>
-            <div class="mf-receipt-grid" id="memReceiptBody"></div>
+
+            <div class="mem-status-pill" id="opacMetaBadge">
+              <span class="mem-status-dot"></span>
+              <span>Connecting to UNILAG OPAC metadata...</span>
+            </div>
+
+            <div class="mem-note-card">
+              <strong>Annual Registration &amp; E-Membership Card Policy</strong>
+              Library membership is valid for <strong>one (1) academic session</strong> and must be renewed every year so your E-Membership Card session stamp and unique QR code stay active for book borrowing, library check-in, and check-out tracking.
+            </div>
+
+            <div class="mem-steps">
+              <h2>How It Works</h2>
+              <ol>
+                <li>Fill out this form (Students &amp; Staff, no login required) and upload your passport photograph.</li>
+                <li>Your details are submitted to UNILAG OPAC for acceptance and annual session registration.</li>
+                <li>Sign in to your UNILAG Library Portal account (<a href="login.html?next=membership.html%23my-card" style="color:var(--oxblood);font-weight:600;text-decoration:underline">Sign In</a>) using the same email or Matric/Staff ID to view and print your Front &amp; Back E-Membership Card.</li>
+                <li>Present your printed or digital E-Card QR code at the Library entrance and Circulation Desk for check-in, check-out, and borrowing books.</li>
+              </ol>
+            </div>
+
             <div style="display:flex;gap:10px;flex-wrap:wrap">
-              <button type="button" class="btn btn--solid btn--sm" onclick="window.print()">Print Confirmation Slip</button>
-              <a class="btn btn--ghost btn--sm" href="search.html">Search OPAC</a>
-              <a class="btn btn--ghost btn--sm" href="index.html">Return Home</a>
+              <button type="button" class="btn btn--sm btn--solid" id="goToMyCardBtn">View &amp; Print My E-Card &rarr;</button>
+              <a class="btn btn--sm btn--ghost" href="http://librarydb.unilag.edu.ng/newgenlibctxt/OPAC2Utility?From=Library&LibraryId=1&OPID=29" target="_blank" rel="noopener">Direct OPAC Page</a>
             </div>
-          </div>
+          </aside>
 
-          <!-- Main Membership Registration Form -->
-          <form id="memForm" novalidate>
-            <input type="text" class="mf-hp" id="website_hp" name="website_hp" tabindex="-1" autocomplete="off">
+          <section class="mem-card">
+            <div id="memAlert" class="mf-alert" role="alert"></div>
 
-            <div class="mem-sec-head">1. Patron Identity &amp; Live OPAC ID Verification</div>
-            <div class="mf-field">
-              <label for="UserId">Matriculation Number / Staff ID <span class="req">*</span></label>
-              <div class="mf-id-row">
-                <input type="text" id="UserId" name="UserId" required placeholder="e.g. 210401025 or STAFF/00412" autocomplete="off">
-                <button type="button" class="mf-check-btn" id="checkIdBtn">Check ID in OPAC</button>
-              </div>
-              <div class="mf-id-msg" id="idCheckMsg"></div>
-            </div>
-
-            <div class="mf-grid-3">
-              <div class="mf-field">
-                <label for="FirstName">First Name <span class="req">*</span></label>
-                <input type="text" id="FirstName" name="FirstName" required placeholder="First name">
-              </div>
-              <div class="mf-field">
-                <label for="MiddleName">Middle Name</label>
-                <input type="text" id="MiddleName" name="MiddleName" placeholder="Optional">
-              </div>
-              <div class="mf-field">
-                <label for="LastName">Surname / Last Name <span class="req">*</span></label>
-                <input type="text" id="LastName" name="LastName" required placeholder="Last name">
+            <!-- Post-Submission Confirmation (Login required to view/print E-Card) -->
+            <div id="memReceipt" class="mf-receipt">
+              <div class="mono" style="color:var(--oxblood);font-weight:600;margin-bottom:6px">REGISTRATION RECEIVED &middot; UNILAG OPAC</div>
+              <h2 style="font-family:var(--serif);font-size:1.95rem;font-weight:400;margin-bottom:6px">Membership Application Submitted</h2>
+              <p style="font-size:14px;color:var(--ink-70);line-height:1.55">
+                Your registration has been recorded for the current academic session. Once your membership is accepted in UNILAG OPAC, <strong>sign in to your UNILAG Library Portal account</strong> with the same email or Matric/Staff ID to unlock and print your official E-Membership Card (with your passport photo, faint UNILAG crest stamp, and unique QR code).
+              </p>
+              <div class="mf-receipt-grid" id="memReceiptBody"></div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap">
+                <a class="btn btn--solid btn--sm" href="login.html?next=membership.html%23my-card">Sign In to View &amp; Print My E-Card &rarr;</a>
+                <button type="button" class="btn btn--ghost btn--sm" onclick="window.location.hash='#my-card'">Already Signed In? Check My E-Card</button>
               </div>
             </div>
 
-            <div class="mf-grid-2">
+            <!-- Main Membership Registration Form -->
+            <form id="memForm" novalidate>
+              <input type="text" class="mf-hp" id="website_hp" name="website_hp" tabindex="-1" autocomplete="off">
+
+              <div class="mem-sec-head">1. Patron Identity &amp; Passport Photograph</div>
+              <div class="mf-field">
+                <label for="UserId">Matriculation Number / Staff ID <span class="req">*</span></label>
+                <div class="mf-id-row">
+                  <input type="text" id="UserId" name="UserId" required placeholder="e.g. 210401025 or STAFF/00412" autocomplete="off">
+                  <button type="button" class="mf-check-btn" id="checkIdBtn">Check ID in OPAC</button>
+                </div>
+                <div class="mf-id-msg" id="idCheckMsg"></div>
+              </div>
+
+              <label class="mf-check-line" style="margin-top:4px">
+                <input type="checkbox" id="isRenewal">
+                <span><strong>Annual Session Renewal:</strong> Check this box if you are a returning UNILAG student or staff renewing your library membership for the new academic session.</span>
+              </label>
+
+              <div class="mf-grid-3">
+                <div class="mf-field">
+                  <label for="Title">Title <span class="req">*</span></label>
+                  <select id="Title" name="Title" required>
+                    <option value="">Select</option>
+                    <option value="Mr">Mr</option>
+                    <option value="Mrs">Mrs</option>
+                    <option value="Miss">Miss</option>
+                    <option value="Dr">Dr</option>
+                    <option value="Prof">Prof</option>
+                  </select>
+                </div>
+                <div class="mf-field">
+                  <label for="LastName">Surname (BLOCK LETTERS) <span class="req">*</span></label>
+                  <input type="text" id="LastName" name="LastName" required placeholder="SURNAME" style="text-transform:uppercase">
+                </div>
+                <div class="mf-field">
+                  <label for="CUST_Sex">Sex <span class="req">*</span></label>
+                  <select id="CUST_Sex" name="CUST_Sex" required>
+                    <option value="">Select</option>
+                    <option value="Female">Female</option>
+                    <option value="Male">Male</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="mf-grid-2">
+                <div class="mf-field">
+                  <label for="FirstName">First Name <span class="req">*</span></label>
+                  <input type="text" id="FirstName" name="FirstName" required placeholder="First name">
+                </div>
+                <div class="mf-field">
+                  <label for="MiddleName">Middle Name</label>
+                  <input type="text" id="MiddleName" name="MiddleName" placeholder="Other personal name (optional)">
+                </div>
+              </div>
+
               <div class="mf-field">
                 <label for="LoginId">Preferred OPAC Login ID <span class="req">*</span></label>
                 <input type="text" id="LoginId" name="LoginId" required placeholder="Auto-filled from Matric/Staff ID">
               </div>
-              <div class="mf-field">
-                <label for="CUST_Sex">Sex <span class="req">*</span></label>
-                <select id="CUST_Sex" name="CUST_Sex" required>
-                  <option value="">Select</option>
-                  <option value="Female">Female</option>
-                  <option value="Male">Male</option>
-                </select>
-              </div>
-            </div>
 
-            <div class="mf-field">
-              <label for="photoInput">Passport Photograph (Optional, JPEG/PNG, max 2 MB)</label>
-              <div class="mf-photo-row">
-                <div class="mf-photo-preview" id="photoPreview">No Photo</div>
-                <input type="file" id="photoInput" accept="image/jpeg,image/png" style="flex:1;min-width:200px;padding:8px">
+              <div class="mf-field">
+                <label for="photoInput">Passport Photograph (Required for E-Membership Card, JPEG/PNG, max 2 MB) <span class="req">*</span></label>
+                <div class="mf-photo-row">
+                  <div class="mf-photo-preview" id="photoPreview">Passport<br>Photo</div>
+                  <input type="file" id="photoInput" accept="image/jpeg,image/png" required style="flex:1;min-width:200px;padding:8px">
+                </div>
               </div>
-            </div>
 
-            <div class="mem-sec-head">2. Academic Classification (Synced from UNILAG OPAC)</div>
-            <div class="mf-grid-2">
-              <div class="mf-field">
-                <label for="UserType">Patron Category <span class="req">*</span></label>
-                <select id="UserType" name="UserType" required>
-                  <option value="">Loading categories...</option>
-                </select>
+              <div class="mem-sec-head">2. Academic Details &amp; Annual Validity (Synced from UNILAG OPAC)</div>
+              <div class="mf-grid-2">
+                <div class="mf-field">
+                  <label for="UserType">Patron Category <span class="req">*</span></label>
+                  <select id="UserType" name="UserType" required>
+                    <option value="">Loading categories...</option>
+                  </select>
+                </div>
+                <div class="mf-field">
+                  <label for="Department">Faculty / Unit <span class="req">*</span></label>
+                  <select id="Department" name="Department" required>
+                    <option value="">Loading faculties...</option>
+                  </select>
+                </div>
               </div>
-              <div class="mf-field">
-                <label for="Department">Faculty / Department <span class="req">*</span></label>
-                <select id="Department" name="Department" required>
-                  <option value="">Loading faculties...</option>
-                </select>
-              </div>
-            </div>
 
-            <div class="mf-grid-2">
-              <div class="mf-field">
-                <label for="courseFilter">Filter Course / Programme</label>
-                <input type="text" id="courseFilter" placeholder="Type to filter courses (e.g. Philosophy, Law, Engineering)">
+              <div class="mf-grid-2">
+                <div class="mf-field">
+                  <label for="courseFilter">Filter Department / Course</label>
+                  <input type="text" id="courseFilter" placeholder="Type to filter (e.g. Philosophy, Law, Library)">
+                </div>
+                <div class="mf-field">
+                  <label for="Course">Department / Course <span class="req">*</span></label>
+                  <select id="Course" name="Course" required>
+                    <option value="">Loading courses...</option>
+                  </select>
+                </div>
               </div>
-              <div class="mf-field">
-                <label for="Course">Course / Programme <span class="req">*</span></label>
-                <select id="Course" name="Course" required>
-                  <option value="">Loading courses...</option>
-                </select>
-              </div>
-            </div>
 
-            <div class="mf-grid-2">
-              <div class="mf-field">
-                <label for="StartDate">Membership Start Date (MM/DD/YYYY)</label>
-                <input type="text" id="StartDate" name="StartDate" readonly>
+              <div class="mf-grid-2">
+                <div class="mf-field">
+                  <label for="StartDate">Membership Start Date (MM/DD/YYYY)</label>
+                  <input type="text" id="StartDate" name="StartDate" readonly>
+                </div>
+                <div class="mf-field">
+                  <label for="LastDate">Annual Expiry Date (MM/DD/YYYY)</label>
+                  <input type="text" id="LastDate" name="LastDate" readonly>
+                </div>
               </div>
-              <div class="mf-field">
-                <label for="LastDate">Membership End Date (MM/DD/YYYY)</label>
-                <input type="text" id="LastDate" name="LastDate" readonly>
-              </div>
-            </div>
 
-            <div class="mem-sec-head">3. Contact &amp; Residential Details</div>
-            <div class="mf-grid-2">
-              <div class="mf-field">
-                <label for="Email1">Primary Email (UNILAG Email Preferred) <span class="req">*</span></label>
-                <input type="email" id="Email1" name="Email1" required placeholder="name@live.unilag.edu.ng">
+              <div class="mem-sec-head">3. Contact, Hall &amp; Addresses (Official Card Fields)</div>
+              <div class="mf-grid-2">
+                <div class="mf-field">
+                  <label for="Email1">Primary Email (Use Same Email as Portal Login) <span class="req">*</span></label>
+                  <input type="email" id="Email1" name="Email1" required placeholder="name@live.unilag.edu.ng or name@unilag.edu.ng">
+                </div>
+                <div class="mf-field">
+                  <label for="Mobile">Telephone / Mobile No. <span class="req">*</span></label>
+                  <input type="tel" id="Mobile" name="Mobile" required placeholder="e.g. 08012345678">
+                </div>
               </div>
-              <div class="mf-field">
-                <label for="AlternateEmail">Alternate Email</label>
-                <input type="email" id="AlternateEmail" name="AlternateEmail" placeholder="Optional backup email">
-              </div>
-            </div>
 
-            <div class="mf-grid-2">
-              <div class="mf-field">
-                <label for="Mobile">Mobile Number <span class="req">*</span></label>
-                <input type="tel" id="Mobile" name="Mobile" required placeholder="e.g. 08012345678">
+              <div class="mf-grid-2">
+                <div class="mf-field">
+                  <label for="HallOfResidence">Hall of Residence (or Off-Campus / Staff Quarters)</label>
+                  <input type="text" id="HallOfResidence" name="HallOfResidence" placeholder="e.g. Moremi Hall, Jaja Hall, Off-Campus">
+                </div>
+                <div class="mf-field">
+                  <label for="AlternateEmail">Alternate Email</label>
+                  <input type="email" id="AlternateEmail" name="AlternateEmail" placeholder="Optional backup email">
+                </div>
               </div>
-              <div class="mf-field">
-                <label for="Phone">Alternate Phone</label>
-                <input type="tel" id="Phone" name="Phone" placeholder="Optional">
-              </div>
-            </div>
 
-            <div class="mf-grid-2">
-              <div class="mf-field">
-                <label for="Address1">Residential / Hall Address <span class="req">*</span></label>
-                <input type="text" id="Address1" name="Address1" required placeholder="Hall of residence or street address">
+              <div class="mf-grid-2">
+                <div class="mf-field">
+                  <label for="Address1">Lagos Address <span class="req">*</span></label>
+                  <input type="text" id="Address1" name="Address1" required placeholder="Current Lagos / campus residential address">
+                </div>
+                <div class="mf-field">
+                  <label for="HomeAddress">Home Address <span class="req">*</span></label>
+                  <input type="text" id="HomeAddress" name="HomeAddress" required placeholder="Permanent home address">
+                </div>
               </div>
-              <div class="mf-field">
-                <label for="Address2">Address Line 2</label>
-                <input type="text" id="Address2" name="Address2" placeholder="Room number / area (optional)">
-              </div>
-            </div>
 
-            <div class="mf-grid-3">
-              <div class="mf-field">
-                <label for="City">City</label>
-                <input type="text" id="City" name="City" value="Lagos">
+              <div class="mf-grid-3">
+                <div class="mf-field">
+                  <label for="City">City</label>
+                  <input type="text" id="City" name="City" value="Lagos">
+                </div>
+                <div class="mf-field">
+                  <label for="State">State</label>
+                  <input type="text" id="State" name="State" value="Lagos">
+                </div>
+                <div class="mf-field">
+                  <label for="Country">Country</label>
+                  <input type="text" id="Country" name="Country" value="Nigeria">
+                </div>
               </div>
-              <div class="mf-field">
-                <label for="State">State</label>
-                <input type="text" id="State" name="State" value="Lagos">
-              </div>
-              <div class="mf-field">
-                <label for="Country">Country</label>
-                <input type="text" id="Country" name="Country" value="Nigeria">
-              </div>
-            </div>
 
-            <!-- Human Verification -->
-            <div class="mf-human">
-              <div class="mf-human-top">
-                <img id="memCaptchaImg" alt="Human verification challenge">
-                <button type="button" class="btn btn--sm btn--ghost" id="memCaptchaRefresh">New Challenge</button>
-              </div>
-              <div class="mf-field" style="margin-bottom:0">
-                <label for="memCaptchaAns">Confirm You Are Human (Enter Numeric Answer) <span class="req">*</span></label>
-                <input type="text" id="memCaptchaAns" inputmode="numeric" required placeholder="Type the numeric answer shown above">
-              </div>
-            </div>
+              <label class="mf-check-line">
+                <input type="checkbox" id="AgreedRegulations" required>
+                <span>I wish to be registered as a borrower in the University of Lagos Library. I agree to observe all Library Regulations and renew my membership annually.</span>
+              </label>
 
-            <button type="submit" class="btn btn--solid" id="memSubmitBtn" style="width:100%;justify-content:center">
-              Submit Library Membership Application
-            </button>
-          </form>
-        </section>
+              <!-- Human Verification -->
+              <div class="mf-human">
+                <div class="mf-human-top">
+                  <img id="memCaptchaImg" alt="Human verification challenge">
+                  <button type="button" class="btn btn--sm btn--ghost" id="memCaptchaRefresh">New Challenge</button>
+                </div>
+                <div class="mf-field" style="margin-bottom:0">
+                  <label for="memCaptchaAns">Confirm You Are Human (Enter Numeric Answer) <span class="req">*</span></label>
+                  <input type="text" id="memCaptchaAns" inputmode="numeric" required placeholder="Type the numeric answer shown above">
+                </div>
+              </div>
+
+              <button type="submit" class="btn btn--solid" id="memSubmitBtn" style="width:100%;justify-content:center">
+                Submit Library Membership Application
+              </button>
+            </form>
+          </section>
+        </div>
+      </div>
+
+      <!-- ==================== PANE 2: MY E-MEMBERSHIP CARD (LOGIN REQUIRED) ==================== -->
+      <div class="mem-pane" id="paneMyCard">
+        <div id="ecardHost">
+          <div class="ecard-gate">
+            <h2>Loading Your E-Membership Card...</h2>
+            <p>Checking your portal sign-in session and live UNILAG OPAC membership status.</p>
+          </div>
+        </div>
       </div>
     </div>
   </main>
@@ -650,6 +1207,10 @@
       let challengeToken = '';
       let photoBase64 = '';
 
+      function esc(s) {
+        return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
       function fmtDateMDY(d) {
         const mm = String(d.getMonth() + 1).padStart(2, '0');
         const dd = String(d.getDate()).padStart(2, '0');
@@ -662,6 +1223,33 @@
         document.getElementById('StartDate').value = fmtDateMDY(now);
         document.getElementById('LastDate').value = fmtDateMDY(nextYr);
       }
+
+      function switchPane(name) {
+        const isCard = name === 'card';
+        document.getElementById('tabRegBtn').classList.toggle('active', !isCard);
+        document.getElementById('tabRegBtn').setAttribute('aria-selected', String(!isCard));
+        document.getElementById('tabCardBtn').classList.toggle('active', isCard);
+        document.getElementById('tabCardBtn').setAttribute('aria-selected', String(isCard));
+        document.getElementById('paneRegister').classList.toggle('active', !isCard);
+        document.getElementById('paneMyCard').classList.toggle('active', isCard);
+        if (isCard) loadMyECard();
+      }
+
+      document.getElementById('tabRegBtn').addEventListener('click', () => {
+        history.replaceState(null, '', 'membership.html');
+        switchPane('reg');
+      });
+      document.getElementById('tabCardBtn').addEventListener('click', () => {
+        history.replaceState(null, '', 'membership.html#my-card');
+        switchPane('card');
+      });
+      document.getElementById('goToMyCardBtn').addEventListener('click', () => {
+        history.replaceState(null, '', 'membership.html#my-card');
+        switchPane('card');
+      });
+      window.addEventListener('hashchange', () => {
+        if (window.location.hash === '#my-card') switchPane('card');
+      });
 
       function showAlert(msg, type) {
         const el = document.getElementById('memAlert');
@@ -678,8 +1266,8 @@
           sel.innerHTML = '<option value="">No matching course found</option>';
           return;
         }
-        sel.innerHTML = '<option value="">Select course / programme</option>' +
-          filtered.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+        sel.innerHTML = '<option value="">Select department / course</option>' +
+          filtered.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
       }
 
       async function loadOpacMeta() {
@@ -690,15 +1278,15 @@
           const data = await res.json();
           const pt = document.getElementById('UserType');
           pt.innerHTML = '<option value="">Select patron category</option>' +
-            (data.patronTypes || []).map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+            (data.patronTypes || []).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
           const dept = document.getElementById('Department');
-          dept.innerHTML = '<option value="">Select faculty / department</option>' +
-            (data.departments || []).map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+          dept.innerHTML = '<option value="">Select faculty / unit</option>' +
+            (data.departments || []).map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('');
           allCourses = data.courses || [];
           renderCourses('');
           badge.innerHTML = `<span class="mem-status-dot"></span><span>${data.live ? 'Live OPAC Sync Active' : 'OPAC Registry Loaded'} &middot; ${(data.departments || []).length} Faculties &middot; ${allCourses.length} Courses</span>`;
         } catch (e) {
-          badge.innerHTML = '<span class="mem-status-dot" style="background:#b45309"></span><span>OPAC metadata offline in static preview (live on library.unilag.edu.ng)</span>';
+          badge.innerHTML = '<span class="mem-status-dot" style="background:#b45309"></span><span>OPAC metadata offline in static preview</span>';
           document.getElementById('UserType').innerHTML =
             '<option value="">Select patron category</option><option value="5">Undergraduate</option><option value="6">Postgraduate</option><option value="7">Distance Learner</option><option value="9">Senior Staff</option><option value="17">External Users</option>';
         }
@@ -716,11 +1304,277 @@
         } catch (e) { }
       }
 
+      function makeQrSvg(text) {
+        if (typeof window.qrcode !== 'function') return '';
+        try {
+          const qr = window.qrcode(0, 'M');
+          qr.addData(String(text || 'UNILAG-LIBRARY'));
+          qr.make();
+          return qr.createSvgTag({ scalable: true, margin: 1 });
+        } catch (e) {
+          return '';
+        }
+      }
+
+      function renderECardView(card) {
+        const host = document.getElementById('ecardHost');
+        const isStaff = (card.patron_category_name || '').toLowerCase().includes('staff');
+        const cardSubTitle = isStaff ? 'E-Membership Card: Staff' : 'E-Membership Card: Students';
+        const qrPayload = card.qr_verify_url || card.qr_token;
+        const qrSvg = makeQrSvg(qrPayload);
+
+        // Build 4-column session stamp row matching physical card back
+        const history = Array.isArray(card.session_history) && card.session_history.length ? card.session_history : [card];
+        const stampCols = [];
+        for (let i = 0; i < 4; i++) {
+          const h = history[i];
+          if (h) {
+            const dt = (h.approved_at || h.start_date || '').slice(0, 10);
+            stampCols.push(`
+              <td>
+                <span class="st-lbl">Session: ${esc(h.academic_session)}</span>
+                <span style="font-size:8.5px;color:#574E45">Official Stamp &amp; Sign.</span>
+                ${h.opac_status === 'APPROVED' ? `<div class="ecard-digital-stamp">UNILAG LIBRARY<br>E-VERIFIED<br>${esc(dt)}</div>` : `<div style="margin-top:4px;color:#b45309;font-weight:700">${esc(h.opac_status)}</div>`}
+              </td>
+            `);
+          } else {
+            stampCols.push(`<td><span class="st-lbl">Session ................</span><span style="font-size:8.5px;color:#6B6058">Official Stamp &amp; Sign.</span></td>`);
+          }
+        }
+        const deanCols = [0, 1, 2, 3].map(() => `<td><span style="font-size:8.5px;color:#6B6058">Dean&rsquo;s / HOD Stamp &amp; Sign.</span></td>`).join('');
+
+        // Pending OPAC acceptance gate
+        if (card.opac_status === 'PENDING_OPAC') {
+          host.innerHTML = `
+            <div class="ecard-gate">
+              <div class="mono" style="color:#b45309;font-weight:700;margin-bottom:8px">AWAITING OPAC ACCEPTANCE</div>
+              <h2>Membership Submitted &middot; Pending Activation</h2>
+              <p>
+                Your <strong>${esc(card.academic_session)}</strong> registration for <strong>${esc(card.full_name)}</strong> (${esc(card.user_id_opac)}) is recorded under Card ID <code>${esc(card.card_number)}</code>.
+                As soon as UNILAG OPAC accepts your membership (or Circulation Staff approves it), your printable Front &amp; Back E-Membership Card and QR code will unlock here automatically.
+              </p>
+              <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+                <button type="button" class="btn btn--solid btn--sm" id="refreshCardStatusBtn">Refresh OPAC Acceptance Status</button>
+                <a class="btn btn--ghost btn--sm" href="contact.html">Contact Circulation Desk</a>
+              </div>
+            </div>
+          `;
+          document.getElementById('refreshCardStatusBtn').addEventListener('click', loadMyECard);
+          return;
+        }
+
+        // Expired annual session banner
+        const expiredBanner = card.needs_renewal ? `
+          <div class="mf-alert err" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+            <span><strong>Annual Renewal Required:</strong> Your ${esc(card.academic_session)} library membership expired on ${esc(card.end_date)}. Renew now for the ${esc(card.current_session)} session to generate an updated active QR code.</span>
+            <button type="button" class="btn btn--solid btn--sm" id="renewNowBtn">Renew for ${esc(card.current_session)}</button>
+          </div>
+        ` : '';
+
+        const scans = card.recent_scans || [];
+        const scansHtml = scans.length
+          ? `<div style="display:grid;gap:8px;margin-top:10px">${scans.map(s => `
+              <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:9px 12px;background:#FAF8F4;border:1px solid var(--line);border-radius:8px;font-size:13px">
+                <div><strong style="color:var(--oxblood)">${esc(s.event_type.replace('_', ' '))}</strong> ${s.notes ? '&middot; ' + esc(s.notes) : ''}</div>
+                <div class="mono" style="color:var(--ink-50)">${esc((s.created_at || '').slice(0, 19).replace('T', ' '))} UTC</div>
+              </div>
+            `).join('')}</div>`
+          : '<p style="font-size:13.5px;color:var(--ink-50);margin-top:6px">No check-in, check-out, or book borrowing scans recorded yet for this session.</p>';
+
+        host.innerHTML = `
+          ${expiredBanner}
+          <div class="ecard-toolbar">
+            <div>
+              <div class="mono" style="color:var(--oxblood);font-weight:700">ACTIVE E-MEMBERSHIP CARD &middot; ${esc(card.academic_session)} SESSION</div>
+              <div style="font-size:13.5px;color:var(--ink-70)">Valid ${esc(card.start_date)} to ${esc(card.end_date)} &middot; Annual renewal required each academic year</div>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap">
+              ${card.is_active_card ? '<button type="button" class="btn btn--solid btn--sm" onclick="window.print()">Print E-Membership Card (Front &amp; Back)</button>' : ''}
+              <button type="button" class="btn btn--ghost btn--sm" id="renewCardBtn">Renew for New Session</button>
+            </div>
+          </div>
+
+          <div class="ecard-sheet-grid">
+            <!-- FRONT OF E-CARD -->
+            <article class="ecard-face" aria-label="UNILAG Library E-Membership Card Front">
+              <div class="ecard-watermark"><img src="assets/logo.png" alt=""></div>
+              <div class="ecard-head">
+                <div class="ecard-head-l">
+                  <img src="assets/logo.png" alt="UNILAG Crest">
+                  <div>
+                    <h3>UNIVERSITY OF LAGOS LIBRARY</h3>
+                    <span>${esc(cardSubTitle)}</span>
+                  </div>
+                </div>
+                <div class="ecard-session-pill">${esc(card.academic_session)} SESSION</div>
+              </div>
+
+              <div class="ecard-body">
+                <div class="ecard-photo-col">
+                  <div class="ecard-photo-frame">
+                    ${card.photo_data_uri ? `<img src="${card.photo_data_uri}" alt="Patron passport photograph">` : '<div style="display:grid;place-items:center;height:100%;font-size:11px;color:#777">No Photo</div>'}
+                  </div>
+                  <div class="ecard-seal-stamp">UNILAG<br>LIBRARY<br>VERIFIED</div>
+                  <div class="ecard-cat-tag">${esc(card.patron_category_name)}</div>
+                </div>
+
+                <div class="ecard-fields">
+                  <div class="ec-row">
+                    <span class="ec-lbl">Surname (${esc(card.title || 'Mr/Mrs/Miss')}) &middot; Block Letters</span>
+                    <span class="ec-val surname">${esc(card.surname)}</span>
+                  </div>
+                  <div class="ec-row">
+                    <span class="ec-lbl">Personal Names</span>
+                    <span class="ec-val">${esc(card.personal_names)}</span>
+                  </div>
+                  <div class="ec-row">
+                    <span class="ec-lbl">Matriculation No. / Staff ID</span>
+                    <span class="ec-val mono">${esc(card.user_id_opac)}</span>
+                  </div>
+                  <div class="ec-row">
+                    <span class="ec-lbl">Faculty / Unit</span>
+                    <span class="ec-val">${esc(card.faculty_name || 'University of Lagos')}</span>
+                  </div>
+                  <div class="ec-row">
+                    <span class="ec-lbl">Department / Course</span>
+                    <span class="ec-val">${esc(card.course_name || 'General')}</span>
+                  </div>
+                  <div class="ec-row">
+                    <span class="ec-lbl">Hall / Lagos Address</span>
+                    <span class="ec-val">${esc(card.hall_of_residence ? card.hall_of_residence + ' - ' + (card.lagos_address || '') : (card.lagos_address || 'Akoka, Lagos'))}</span>
+                  </div>
+                  <div class="ec-row" style="border-bottom:0">
+                    <span class="ec-lbl">Telephone &amp; Email</span>
+                    <span class="ec-val" style="font-size:10.5px">${esc(card.mobile)} &middot; ${esc(card.email)}</span>
+                  </div>
+                </div>
+
+                <div class="ecard-qr-col">
+                  <div class="ecard-qr-box" title="Unique Library Tracking QR Code">${qrSvg}</div>
+                  <div class="ecard-qr-code-lbl">${esc(card.card_number)}</div>
+                  <div class="ecard-qr-hint">Scan at Gate &amp; Desk for Check-In, Check-Out &amp; Book Loans</div>
+                </div>
+              </div>
+
+              <div class="ecard-foot">
+                <span><strong>Valid:</strong> ${esc(card.start_date)} &ndash; ${esc(card.end_date)}</span>
+                <span>I agree to observe all Library Regulations &middot; Return to Library</span>
+              </div>
+            </article>
+
+            <!-- BACK OF E-CARD (OFFICIAL RECOMMENDATION & 4-SESSION VALIDATION) -->
+            <article class="ecard-face" aria-label="UNILAG Library E-Membership Card Back">
+              <div class="ecard-watermark"><img src="assets/logo.png" alt=""></div>
+              <div class="ecard-head" style="padding:9px 16px">
+                <div class="ecard-head-l">
+                  <div>
+                    <h3>UNIVERSITY OF LAGOS MAIN LIBRARY &middot; AKOKA</h3>
+                    <span>Official Recommendation &amp; Annual Session Validation</span>
+                  </div>
+                </div>
+                <div class="ecard-session-pill">${esc(card.card_number)}</div>
+              </div>
+
+              <div class="ecard-back-body">
+                <div class="ecard-rec-title">RECOMMENDATION</div>
+                <p class="ecard-rec-text">
+                  I certify that <strong>${esc(card.full_name)}</strong> (ID: <strong>${esc(card.user_id_opac)}</strong>), who is a registered <strong>${esc(card.patron_category_name)}</strong> of the University of Lagos (<strong>${esc(card.faculty_name || 'UNILAG')}</strong>), is eligible to borrow books and access library facilities under University of Lagos Library Regulations.
+                </p>
+
+                <table class="ecard-stamp-table">
+                  <tbody>
+                    <tr>${stampCols.join('')}</tr>
+                    <tr>${deanCols}</tr>
+                  </tbody>
+                </table>
+
+                <div class="ecard-back-rules">
+                  <strong>Home Address:</strong> ${esc(card.home_address || card.lagos_address || 'On file')}<br>
+                  <strong>Important:</strong> This E-Membership Card is strictly non-transferable and expires annually at the end of each academic session. Present the QR code on the front when checking in, checking out, or borrowing books.
+                </div>
+              </div>
+
+              <div class="ecard-foot">
+                <span>*Official digital stamp validated by UNILAG Library</span>
+                <span>library.unilag.edu.ng</span>
+              </div>
+            </article>
+          </div>
+
+          <section class="ecard-scans-box">
+            <div class="mono" style="color:var(--oxblood);font-weight:700;margin-bottom:4px">MY LIBRARY TRACKING LOG</div>
+            <h3 style="font-family:var(--serif);font-size:1.5rem;font-weight:400;margin:0">Recent Check-In, Check-Out &amp; Book Borrowing History</h3>
+            ${scansHtml}
+          </section>
+        `;
+
+        const bindRenew = (btnId) => {
+          const b = document.getElementById(btnId);
+          if (!b) return;
+          b.addEventListener('click', () => {
+            document.getElementById('isRenewal').checked = true;
+            document.getElementById('UserId').value = card.user_id_opac || '';
+            document.getElementById('LastName').value = card.surname || '';
+            document.getElementById('Email1').value = card.email || '';
+            document.getElementById('Mobile').value = card.mobile || '';
+            switchPane('reg');
+          });
+        };
+        bindRenew('renewCardBtn');
+        bindRenew('renewNowBtn');
+      }
+
+      async function loadMyECard() {
+        const host = document.getElementById('ecardHost');
+        host.innerHTML = '<div class="ecard-gate"><h2>Loading Your E-Membership Card...</h2><p>Verifying your login session and checking UNILAG OPAC status.</p></div>';
+        try {
+          const res = await fetch('/api/opac-membership/my-card');
+          const data = await res.json();
+          if (res.status === 401 || data.login_required) {
+            host.innerHTML = `
+              <div class="ecard-gate">
+                <div class="mono" style="color:var(--oxblood);font-weight:700;margin-bottom:8px">PORTAL LOGIN REQUIRED</div>
+                <h2>Sign In to Access &amp; Print Your E-Membership Card</h2>
+                <p>
+                  Students and staff can submit a Library Membership registration without logging in. However, to protect your passport photograph and personal tracking QR code, you must <strong>sign in to your UNILAG Library Portal account</strong> to view or print your E-Membership Card.
+                </p>
+                <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
+                  <a class="btn btn--solid" href="login.html?next=membership.html%23my-card">Sign In to View My Card &rarr;</a>
+                  <button type="button" class="btn btn--ghost" id="backToRegBtn">Register New Membership First</button>
+                </div>
+              </div>
+            `;
+            document.getElementById('backToRegBtn').addEventListener('click', () => switchPane('reg'));
+            return;
+          }
+          if (!data.has_card) {
+            const u = data.user || {};
+            host.innerHTML = `
+              <div class="ecard-gate">
+                <div class="mono" style="color:var(--oxblood);font-weight:700;margin-bottom:8px">NO E-MEMBERSHIP CARD FOUND YET</div>
+                <h2>Complete Your Library Membership Registration</h2>
+                <p>
+                  You are signed in as <strong>${esc(u.full_name || u.email)}</strong>, but no OPAC Library Membership registration was found for your email (<code>${esc(u.email)}</code>) or Matric/Staff ID (<code>${esc(u.matric_number || 'N/A')}</code>) for the <strong>${esc(data.current_session)}</strong> session.
+                </p>
+                <button type="button" class="btn btn--solid" id="startRegNowBtn">Register for ${esc(data.current_session)} Library Membership &rarr;</button>
+              </div>
+            `;
+            document.getElementById('startRegNowBtn').addEventListener('click', () => {
+              if (u.email) document.getElementById('Email1').value = u.email;
+              if (u.matric_number) document.getElementById('UserId').value = u.matric_number;
+              switchPane('reg');
+            });
+            return;
+          }
+          renderECardView(data.card);
+        } catch (e) {
+          host.innerHTML = `<div class="ecard-gate"><h2>Unable to Load E-Card</h2><p>Please ensure you are accessing this page on <strong>https://library.unilag.edu.ng/membership.html</strong> and try again.</p></div>`;
+        }
+      }
+
       document.getElementById('UserId').addEventListener('input', function () {
         const loginInput = document.getElementById('LoginId');
-        if (!loginInput.dataset.edited) {
-          loginInput.value = this.value.trim();
-        }
+        if (!loginInput.dataset.edited) loginInput.value = this.value.trim();
       });
       document.getElementById('LoginId').addEventListener('input', function () {
         this.dataset.edited = '1';
@@ -748,14 +1602,14 @@
             msg.textContent = d.error || 'Could not verify ID right now.';
           } else if (d.taken) {
             msg.style.color = '#991B1B';
-            msg.textContent = 'This Matric/Staff ID is already registered in UNILAG OPAC. Visit the Circulation Desk if you need password assistance.';
+            msg.textContent = 'Already registered in UNILAG OPAC. Check "Annual Session Renewal" below if renewing for the new academic session.';
           } else {
             msg.style.color = '#166534';
-            msg.textContent = 'ID "' + d.user_id + '" is available for OPAC library membership registration.';
+            msg.textContent = 'ID "' + d.user_id + '" is available for new OPAC library membership registration.';
           }
         } catch (e) {
           msg.style.color = '#b45309';
-          msg.textContent = 'Live OPAC ID check requires the UNILAG portal backend (library.unilag.edu.ng).';
+          msg.textContent = 'Live OPAC ID check requires the UNILAG portal backend.';
         }
       });
 
@@ -764,7 +1618,7 @@
         const box = document.getElementById('photoPreview');
         if (!file) {
           photoBase64 = '';
-          box.textContent = 'No Photo';
+          box.innerHTML = 'Passport<br>Photo';
           return;
         }
         if (file.size > 2 * 1024 * 1024) {
@@ -784,34 +1638,49 @@
       document.getElementById('memForm').addEventListener('submit', async function (e) {
         e.preventDefault();
         const btn = document.getElementById('memSubmitBtn');
+        const deptSel = document.getElementById('Department');
+        const courseSel = document.getElementById('Course');
         const payload = {
           UserId: document.getElementById('UserId').value.trim(),
+          Title: document.getElementById('Title').value,
           FirstName: document.getElementById('FirstName').value.trim(),
           MiddleName: document.getElementById('MiddleName').value.trim(),
-          LastName: document.getElementById('LastName').value.trim(),
+          LastName: document.getElementById('LastName').value.trim().toUpperCase(),
           LoginId: document.getElementById('LoginId').value.trim(),
           CUST_Sex: document.getElementById('CUST_Sex').value,
           UserType: document.getElementById('UserType').value,
-          Department: document.getElementById('Department').value,
-          Course: document.getElementById('Course').value,
+          Department: deptSel.value,
+          FacultyName: deptSel.selectedIndex > 0 ? deptSel.options[deptSel.selectedIndex].text : '',
+          Course: courseSel.value,
+          CourseName: courseSel.selectedIndex > 0 ? courseSel.options[courseSel.selectedIndex].text : '',
           StartDate: document.getElementById('StartDate').value,
           LastDate: document.getElementById('LastDate').value,
           Email1: document.getElementById('Email1').value.trim(),
           AlternateEmail: document.getElementById('AlternateEmail').value.trim(),
           Mobile: document.getElementById('Mobile').value.trim(),
-          Phone: document.getElementById('Phone').value.trim(),
+          HallOfResidence: document.getElementById('HallOfResidence').value.trim(),
           Address1: document.getElementById('Address1').value.trim(),
-          Address2: document.getElementById('Address2').value.trim(),
+          HomeAddress: document.getElementById('HomeAddress').value.trim(),
           City: document.getElementById('City').value.trim(),
           State: document.getElementById('State').value.trim(),
           Country: document.getElementById('Country').value.trim(),
+          AgreedRegulations: document.getElementById('AgreedRegulations').checked,
+          is_renewal: document.getElementById('isRenewal').checked,
           photo_base64: photoBase64,
           challenge_token: challengeToken,
           challenge_answer: document.getElementById('memCaptchaAns').value.trim(),
           website_hp: document.getElementById('website_hp').value
         };
-        if (!payload.UserId || !payload.FirstName || !payload.LastName || !payload.UserType || !payload.Department || !payload.Email1 || !payload.Mobile) {
+        if (!payload.UserId || !payload.FirstName || !payload.LastName || !payload.UserType || !payload.Department || !payload.Email1 || !payload.Mobile || !payload.Address1) {
           showAlert('Please fill in all required fields marked with *.', 'err');
+          return;
+        }
+        if (!payload.photo_base64) {
+          showAlert('Please upload a clear passport photograph (JPEG/PNG) for your E-Membership Card.', 'err');
+          return;
+        }
+        if (!payload.AgreedRegulations) {
+          showAlert('Please tick the Library Regulations declaration checkbox before submitting.', 'err');
           return;
         }
         btn.disabled = true;
@@ -823,19 +1692,17 @@
             body: JSON.stringify(payload)
           });
           const data = await res.json();
-          if (!res.ok || !data.success) {
-            throw new Error(data.error || 'Submission failed');
-          }
+          if (!res.ok || !data.success) throw new Error(data.error || 'Submission failed');
           document.getElementById('memForm').style.display = 'none';
           showAlert(data.message, 'ok');
           const r = data.receipt || {};
           document.getElementById('memReceiptBody').innerHTML = `
-            <div><strong>Reference Code:</strong><br>${r.reference || ''}</div>
-            <div><strong>OPAC User / Matric ID:</strong><br>${r.user_id || ''}</div>
-            <div><strong>Full Name:</strong><br>${r.full_name || ''}</div>
-            <div><strong>Patron Category:</strong><br>${r.patron_category || ''}</div>
-            <div><strong>Login ID:</strong><br>${r.login_id || ''}</div>
-            <div><strong>Email:</strong><br>${r.email || ''}</div>
+            <div><strong>E-Card Reference:</strong><br>${esc(r.reference)}</div>
+            <div><strong>Academic Session:</strong><br>${esc(r.academic_session)} (Valid until ${esc(r.valid_until)})</div>
+            <div><strong>OPAC Matric / Staff ID:</strong><br>${esc(r.user_id)}</div>
+            <div><strong>Full Name:</strong><br>${esc(r.full_name)}</div>
+            <div><strong>Patron Category:</strong><br>${esc(r.patron_category)}</div>
+            <div><strong>Status:</strong><br>${esc(r.opac_status === 'APPROVED' ? 'OPAC Verified - Ready to Print After Login' : 'Submitted - Awaiting OPAC Acceptance')}</div>
           `;
           document.getElementById('memReceipt').classList.add('show');
         } catch (err) {
@@ -850,6 +1717,9 @@
       initDates();
       loadOpacMeta();
       loadChallenge();
+      if (window.location.hash === '#my-card') {
+        switchPane('card');
+      }
     })();
   </script>
 </body>

@@ -17,6 +17,7 @@ import os
 import random
 import re
 import smtplib
+import ssl
 import sqlite3
 import threading
 import time
@@ -247,9 +248,60 @@ def init_db():
                     used_count INTEGER NOT NULL DEFAULT 0,
                     window_start REAL NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS opac_memberships (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    card_number TEXT NOT NULL UNIQUE,
+                    qr_token TEXT NOT NULL UNIQUE,
+                    user_id_opac TEXT NOT NULL,
+                    login_id TEXT DEFAULT '',
+                    title TEXT DEFAULT '',
+                    surname TEXT NOT NULL,
+                    personal_names TEXT NOT NULL,
+                    full_name TEXT NOT NULL,
+                    sex TEXT DEFAULT '',
+                    patron_category_id TEXT NOT NULL,
+                    patron_category_name TEXT NOT NULL,
+                    faculty_id TEXT DEFAULT '',
+                    faculty_name TEXT DEFAULT '',
+                    course_id TEXT DEFAULT '',
+                    course_name TEXT DEFAULT '',
+                    email TEXT NOT NULL,
+                    alt_email TEXT DEFAULT '',
+                    mobile TEXT DEFAULT '',
+                    phone TEXT DEFAULT '',
+                    hall_of_residence TEXT DEFAULT '',
+                    lagos_address TEXT DEFAULT '',
+                    home_address TEXT DEFAULT '',
+                    photo_data_uri TEXT DEFAULT '',
+                    academic_session TEXT NOT NULL,
+                    start_date TEXT NOT NULL,
+                    end_date TEXT NOT NULL,
+                    expires_at REAL NOT NULL,
+                    opac_status TEXT NOT NULL DEFAULT 'PENDING_OPAC',
+                    opac_synced INTEGER NOT NULL DEFAULT 0,
+                    approved_at TEXT DEFAULT '',
+                    approved_by TEXT DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS card_scan_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    membership_id INTEGER NOT NULL,
+                    card_number TEXT NOT NULL,
+                    user_id_opac TEXT NOT NULL,
+                    full_name TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    notes TEXT DEFAULT '',
+                    scanned_by TEXT DEFAULT 'Circulation Staff',
+                    ip_address TEXT DEFAULT '',
+                    created_at TEXT NOT NULL
+                );
                 CREATE INDEX IF NOT EXISTS idx_activity_created ON activity_logs(created_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_users_type ON users(account_type);
                 CREATE INDEX IF NOT EXISTS idx_saved_chats_user ON saved_chats(user_id, updated_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_memberships_email ON opac_memberships(email, created_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_memberships_opac_id ON opac_memberships(user_id_opac, created_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_card_scans_created ON card_scan_logs(created_at DESC);
             """)
             # Safe schema migration for existing DBs
             cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
@@ -525,12 +577,18 @@ def verify_human_challenge(token, answer, honeypot='', ip_address='', user_agent
 # ---------------------------------------------------------------------------
 
 def send_library_email(to_email, subject, plain_body, html_body=None):
-    """Send an official University of Lagos Library email via Gmail SMTP SSL."""
+    """Send an official University of Lagos Library email via Gmail SMTP (SSL 465 with STARTTLS 587 fallback)."""
     cfg = _load_config()
     smtp_host = cfg.get('smtp_host', 'smtp.gmail.com')
     smtp_port = int(cfg.get('smtp_port', 465))
     smtp_user = (os.environ.get('UNILAG_SMTP_USER') or cfg.get('smtp_user', '')).strip()
-    smtp_pass = (os.environ.get('UNILAG_SMTP_APP_PASSWORD') or cfg.get('smtp_app_password', '')).replace(' ', '').strip()
+    smtp_pass = (
+        os.environ.get('UNILAG_SMTP_APP_PASSWORD')
+        or os.environ.get('UNILAG_SMTP_PASS')
+        or cfg.get('smtp_app_password')
+        or cfg.get('smtp_pass')
+        or ''
+    ).replace(' ', '').strip()
 
     if not smtp_user or not smtp_pass:
         return False, 'SMTP credentials not configured'
@@ -559,17 +617,55 @@ def send_library_email(to_email, subject, plain_body, html_body=None):
         ).format(body='<p>' + html.escape(plain_body).replace('\n\n', '</p><p>').replace('\n', '<br>') + '</p>')
     msg.attach(email.mime.text.MIMEText(html_body, 'html', 'utf-8'))
 
+    ctx = ssl.create_default_context()
+    last_err = ''
+    # 1. Try configured port (465 SSL or 587 STARTTLS)
     try:
-        with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=15) as server:
-            server.login(smtp_user, smtp_pass)
-            server.sendmail(smtp_user, [to_email.strip()], msg.as_string())
+        if smtp_port == 587:
+            with smtplib.SMTP(smtp_host, 587, timeout=15) as server:
+                server.ehlo()
+                server.starttls(context=ctx)
+                server.ehlo()
+                server.login(smtp_user, smtp_pass)
+                server.sendmail(smtp_user, [to_email.strip()], msg.as_string())
+        else:
+            with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=15, context=ctx) as server:
+                server.ehlo()
+                server.login(smtp_user, smtp_pass)
+                server.sendmail(smtp_user, [to_email.strip()], msg.as_string())
         return True, 'Sent'
+    except smtplib.SMTPAuthenticationError as auth_ex:
+        return False, 'SMTP authentication failed (check Gmail App Password): ' + str(auth_ex)
     except Exception as ex:
-        return False, str(ex)
+        last_err = str(ex)
+
+    # 2. Automatic fallback to port 587 STARTTLS if port 465 transport dropped
+    if smtp_port != 587:
+        try:
+            with smtplib.SMTP(smtp_host, 587, timeout=15) as server:
+                server.ehlo()
+                server.starttls(context=ctx)
+                server.ehlo()
+                server.login(smtp_user, smtp_pass)
+                server.sendmail(smtp_user, [to_email.strip()], msg.as_string())
+            return True, 'Sent (STARTTLS 587)'
+        except Exception as ex2:
+            last_err = str(ex2)
+
+    return False, last_err
 
 
 def _send_email_async(to_email, subject, plain_body, html_body=None):
-    t = threading.Thread(target=send_library_email, args=(to_email, subject, plain_body, html_body), daemon=True)
+    def _runner():
+        ok, info = send_library_email(to_email, subject, plain_body, html_body)
+        if not ok:
+            print('[SMTP ERROR] Failed to email {0} ({1}): {2}'.format(to_email, subject, info), flush=True)
+            try:
+                log_activity(None, str(to_email or ''), 'SMTP Mailer', '', 'SYSTEM', 'EMAIL_SEND_FAILED', 'auth.py',
+                             'Subject: {0} | Error: {1}'.format(subject, info)[:300], '127.0.0.1', 'ServerSMTP')
+            except Exception:
+                pass
+    t = threading.Thread(target=_runner, daemon=True)
     t.start()
 
 
@@ -1291,6 +1387,29 @@ def admin_update_user_status(user_id, new_status):
     return {'success': True, 'status': st}, 200
 
 
+def admin_verify_user(user_id, ip_address='', user_agent=''):
+    """Allow authenticated Staff Admin to manually verify a patron account."""
+    uid = int(user_id or 0)
+    if uid <= 0:
+        return {'error': 'Valid user_id required'}, 400
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            row = conn.execute('SELECT id, email, full_name, matric_number, account_type FROM users WHERE id = ?', (uid,)).fetchone()
+            if not row:
+                return {'error': 'User not found'}, 404
+            conn.execute(
+                'UPDATE users SET is_verified = 1, verify_code_hash = "", verify_expires_at = 0, status = "ACTIVE", locked_until = 0, failed_attempts = 0 WHERE id = ?',
+                (uid,)
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    log_activity(uid, row['email'], row['full_name'], row['matric_number'] or '', row['account_type'] or 'UNILAG',
+                 'ADMIN_MANUAL_VERIFY', 'admin/index.html', 'Account verified manually by Staff Admin', ip_address, user_agent)
+    return {'success': True, 'user_id': uid, 'email': row['email']}, 200
+
+
 # ---------------------------------------------------------------------------
 # Hardened Server-Side Admin Sessions (HttpOnly Cookie, Zero Client Secrets)
 # ---------------------------------------------------------------------------
@@ -1717,3 +1836,312 @@ def get_security_sentinel_data():
         'blocked_ips': active_bans,
         'recent_threats': [dict(t) for t in threats]
     }
+
+
+# ---------------------------------------------------------------------------
+# Digital E-Membership Cards (Annual Renewal + HMAC QR + Gate/Borrow Tracking)
+# ---------------------------------------------------------------------------
+
+def current_academic_session():
+    """Return current UNILAG academic session string (e.g., '2026/2027')."""
+    today = datetime.date.today()
+    start_yr = today.year if today.month >= 9 else (today.year - 1)
+    return '{0}/{1}'.format(start_yr, start_yr + 1)
+
+
+def _sign_card_qr(card_number, user_id_opac, session_label, nonce):
+    """Create tamper-evident compact QR token bound to card, patron ID, and annual session."""
+    msg = '{0}|{1}|{2}|{3}'.format(card_number, user_id_opac, session_label, nonce)
+    sig = hmac.new(_get_secret(), msg.encode('utf-8'), hashlib.sha256).hexdigest()[:16].upper()
+    return 'ULB1.{0}.{1}.{2}'.format(card_number, nonce.upper(), sig)
+
+
+def create_opac_membership(data):
+    """Store a new or renewed annual UNILAG Library E-Membership record in SQLite."""
+    now_iso = _now_iso()
+    today = datetime.date.today()
+    session_label = str(data.get('academic_session') or current_academic_session()).strip()[:20]
+    yr_tag = re.sub(r'[^0-9]', '', session_label)[:4] or str(today.year)
+    user_id_opac = str(data.get('user_id_opac') or '').strip()[:40]
+    email_norm = str(data.get('email') or '').strip().lower()[:120]
+    nonce = os.urandom(4).hex().upper()
+    short_id = re.sub(r'[^A-Za-z0-9]', '', user_id_opac)[-6:].upper() or nonce[:6]
+    card_number = 'UNILAG-{0}-{1}-{2}'.format(yr_tag, short_id, nonce[:4])
+    qr_token = _sign_card_qr(card_number, user_id_opac, session_label, nonce)
+
+    start_date = str(data.get('start_date') or today.strftime('%m/%d/%Y')).strip()[:20]
+    try:
+        end_dt = today.replace(year=today.year + 1)
+    except ValueError:
+        end_dt = today + datetime.timedelta(days=365)
+    end_date = str(data.get('end_date') or end_dt.strftime('%m/%d/%Y')).strip()[:20]
+    expires_at = time.time() + (365 * 86400)
+
+    opac_synced = 1 if data.get('opac_synced') else 0
+    # Mark PENDING_OPAC until accepted in OPAC (verified read-only via OPID=32) or approved by Circulation Staff
+    opac_status = 'APPROVED' if data.get('auto_approved') else 'PENDING_OPAC'
+    approved_at = now_iso if opac_status == 'APPROVED' else ''
+    approved_by = str(data.get('approved_by') or ('OPAC_LIVE_SYNC' if opac_status == 'APPROVED' else ''))
+
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            cur = conn.execute(
+                """INSERT INTO opac_memberships (
+                    card_number, qr_token, user_id_opac, login_id, title, surname, personal_names, full_name, sex,
+                    patron_category_id, patron_category_name, faculty_id, faculty_name, course_id, course_name,
+                    email, alt_email, mobile, phone, hall_of_residence, lagos_address, home_address, photo_data_uri,
+                    academic_session, start_date, end_date, expires_at, opac_status, opac_synced, approved_at, approved_by,
+                    created_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    card_number, qr_token, user_id_opac, str(data.get('login_id') or user_id_opac)[:60],
+                    str(data.get('title') or '')[:20],
+                    str(data.get('surname') or '').strip().upper()[:80],
+                    str(data.get('personal_names') or '').strip()[:120],
+                    str(data.get('full_name') or '').strip()[:160],
+                    str(data.get('sex') or '')[:20],
+                    str(data.get('patron_category_id') or '5')[:10],
+                    str(data.get('patron_category_name') or 'Undergraduate')[:60],
+                    str(data.get('faculty_id') or '')[:20],
+                    str(data.get('faculty_name') or '')[:120],
+                    str(data.get('course_id') or '')[:20],
+                    str(data.get('course_name') or '')[:120],
+                    email_norm, str(data.get('alt_email') or '').strip().lower()[:120],
+                    str(data.get('mobile') or '')[:30], str(data.get('phone') or '')[:30],
+                    str(data.get('hall_of_residence') or '')[:120],
+                    str(data.get('lagos_address') or '')[:180],
+                    str(data.get('home_address') or '')[:180],
+                    str(data.get('photo_data_uri') or ''),
+                    session_label, start_date, end_date, expires_at,
+                    opac_status, opac_synced, approved_at, approved_by,
+                    now_iso, now_iso
+                )
+            )
+            mid = cur.lastrowid
+            conn.commit()
+        finally:
+            conn.close()
+    return {
+        'id': mid,
+        'card_number': card_number,
+        'qr_token': qr_token,
+        'academic_session': session_label,
+        'start_date': start_date,
+        'end_date': end_date,
+        'opac_status': opac_status,
+        'user_id_opac': user_id_opac,
+        'full_name': str(data.get('full_name') or '').strip(),
+        'email': email_norm,
+    }
+
+
+def get_patron_membership_card(user, opac_check_fn=None):
+    """Fetch the logged-in patron's E-Membership Card (checks live OPAC acceptance read-only + annual expiry)."""
+    if not user:
+        return None
+    em = str(user.get('email') or '').strip().lower()
+    mat = str(user.get('matric_number') or '').strip()
+
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            row = conn.execute(
+                """SELECT * FROM opac_memberships
+                   WHERE lower(email) = ? OR (user_id_opac != '' AND lower(user_id_opac) = lower(?))
+                   ORDER BY id DESC LIMIT 1""",
+                (em, mat or '__none__')
+            ).fetchone()
+            if not row:
+                return None
+            card = dict(row)
+        finally:
+            conn.close()
+
+    now = time.time()
+    # Read-only live check against UNILAG OPAC (OPID=32) if still PENDING_OPAC
+    if card['opac_status'] == 'PENDING_OPAC' and opac_check_fn and card.get('user_id_opac'):
+        try:
+            chk = opac_check_fn(card['user_id_opac'])
+            if chk and chk.get('ok') and chk.get('taken'):
+                now_iso = _now_iso()
+                with DB_LOCK:
+                    conn = _get_conn()
+                    try:
+                        conn.execute(
+                            'UPDATE opac_memberships SET opac_status=?, approved_at=?, approved_by=?, updated_at=? WHERE id=?',
+                            ('APPROVED', now_iso, 'OPAC_LIVE_SYNC', now_iso, card['id'])
+                        )
+                        conn.commit()
+                    finally:
+                        conn.close()
+                card['opac_status'] = 'APPROVED'
+                card['approved_at'] = now_iso
+                card['approved_by'] = 'OPAC_LIVE_SYNC'
+        except Exception:
+            pass
+
+    is_expired = float(card.get('expires_at') or 0) < now
+    cur_sess = current_academic_session()
+    needs_renewal = is_expired or (card.get('opac_status') == 'EXPIRED')
+    if is_expired and card['opac_status'] == 'APPROVED':
+        card['opac_status'] = 'EXPIRED'
+
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            scans = conn.execute(
+                'SELECT event_type, notes, scanned_by, created_at FROM card_scan_logs WHERE membership_id=? ORDER BY id DESC LIMIT 15',
+                (card['id'],)
+            ).fetchall()
+            past_sessions = conn.execute(
+                """SELECT academic_session, card_number, opac_status, start_date, end_date, approved_at
+                   FROM opac_memberships
+                   WHERE lower(email) = ? OR (user_id_opac != '' AND lower(user_id_opac) = lower(?))
+                   ORDER BY id ASC LIMIT 4""",
+                (em, mat or '__none__')
+            ).fetchall()
+        finally:
+            conn.close()
+
+    card['is_expired'] = is_expired
+    card['needs_renewal'] = needs_renewal
+    card['current_session'] = cur_sess
+    card['is_active_card'] = (card['opac_status'] == 'APPROVED') and (not is_expired)
+    card['qr_verify_url'] = 'https://library.unilag.edu.ng/admin/index.html?scan=' + urllib.parse.quote(card['qr_token'])
+    card['recent_scans'] = [dict(s) for s in scans]
+    card['session_history'] = [dict(p) for p in past_sessions]
+    return card
+
+
+def admin_list_memberships():
+    """Return all E-Membership records and recent QR gate/borrowing scans for Staff Portal."""
+    now = time.time()
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            rows = conn.execute(
+                """SELECT id, card_number, qr_token, user_id_opac, title, surname, personal_names, full_name,
+                          patron_category_name, faculty_name, course_name, email, mobile, hall_of_residence,
+                          photo_data_uri, academic_session, start_date, end_date, expires_at,
+                          opac_status, opac_synced, approved_at, approved_by, created_at
+                   FROM opac_memberships ORDER BY id DESC LIMIT 200"""
+            ).fetchall()
+            scans = conn.execute(
+                'SELECT * FROM card_scan_logs ORDER BY id DESC LIMIT 60'
+            ).fetchall()
+        finally:
+            conn.close()
+    items = []
+    for r in rows:
+        d = dict(r)
+        d['is_expired'] = float(d.get('expires_at') or 0) < now
+        items.append(d)
+    return {
+        'current_session': current_academic_session(),
+        'total': len(items),
+        'approved_count': sum(1 for x in items if x['opac_status'] == 'APPROVED' and not x['is_expired']),
+        'pending_count': sum(1 for x in items if x['opac_status'] == 'PENDING_OPAC'),
+        'memberships': items,
+        'recent_scans': [dict(s) for s in scans]
+    }
+
+
+def admin_set_membership_status(membership_id, new_status, ip_address='', user_agent=''):
+    """Approve, revoke, or mark expired a patron's E-Membership Card."""
+    st = str(new_status or '').upper().strip()
+    if st not in ('APPROVED', 'PENDING_OPAC', 'REVOKED', 'EXPIRED'):
+        return {'error': 'Invalid membership status'}, 400
+    mid = int(membership_id or 0)
+    now_iso = _now_iso()
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            row = conn.execute('SELECT id, card_number, user_id_opac, full_name, email FROM opac_memberships WHERE id=?', (mid,)).fetchone()
+            if not row:
+                return {'error': 'Membership record not found'}, 404
+            if st == 'APPROVED':
+                conn.execute(
+                    'UPDATE opac_memberships SET opac_status=?, approved_at=?, approved_by=?, updated_at=? WHERE id=?',
+                    (st, now_iso, 'STAFF_ADMIN', now_iso, mid)
+                )
+            else:
+                conn.execute(
+                    'UPDATE opac_memberships SET opac_status=?, updated_at=? WHERE id=?',
+                    (st, now_iso, mid)
+                )
+            conn.commit()
+        finally:
+            conn.close()
+    log_activity(None, row['email'], row['full_name'], row['user_id_opac'], 'PATRON',
+                 'ADMIN_ECARD_' + st, 'admin/index.html', 'Card ' + row['card_number'] + ' -> ' + st, ip_address, user_agent)
+    return {'success': True, 'id': mid, 'opac_status': st}, 200
+
+
+def admin_verify_and_log_card_scan(code_or_id, event_type='VERIFY_ONLY', notes='', ip_address='', user_agent=''):
+    """Look up a patron E-Card by QR token, Card Number, or Matric/Staff ID and log Check-In/Out or Book Borrow."""
+    raw = str(code_or_id or '').strip()
+    if not raw:
+        return {'error': 'Scan a QR code or enter a Card Number / Matric ID.'}, 400
+    # Extract ?scan= token if full verification URL was scanned by a phone/USB scanner
+    if 'scan=' in raw:
+        try:
+            qpart = urllib.parse.urlparse(raw).query
+            qs = urllib.parse.parse_qs(qpart)
+            if qs.get('scan'):
+                raw = qs['scan'][0].strip()
+        except Exception:
+            pass
+
+    ev = str(event_type or 'VERIFY_ONLY').upper().strip()
+    if ev not in ('VERIFY_ONLY', 'CHECK_IN', 'CHECK_OUT', 'BOOK_BORROW', 'BOOK_RETURN'):
+        ev = 'VERIFY_ONLY'
+    clean_notes = str(notes or '').strip()[:240]
+
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            row = conn.execute(
+                """SELECT * FROM opac_memberships
+                   WHERE qr_token = ? OR upper(card_number) = upper(?) OR upper(user_id_opac) = upper(?)
+                   ORDER BY id DESC LIMIT 1""",
+                (raw, raw, raw)
+            ).fetchone()
+            if not row:
+                return {'error': 'No matching UNILAG Library E-Membership Card found for: ' + raw[:60]}, 404
+            card = dict(row)
+        finally:
+            conn.close()
+
+    now = time.time()
+    is_expired = float(card.get('expires_at') or 0) < now
+    valid = (card['opac_status'] == 'APPROVED') and (not is_expired)
+
+    if ev != 'VERIFY_ONLY':
+        now_iso = _now_iso()
+        with DB_LOCK:
+            conn = _get_conn()
+            try:
+                conn.execute(
+                    """INSERT INTO card_scan_logs (membership_id, card_number, user_id_opac, full_name, event_type, notes, scanned_by, ip_address, created_at)
+                       VALUES (?,?,?,?,?,?,?,?,?)""",
+                    (card['id'], card['card_number'], card['user_id_opac'], card['full_name'], ev, clean_notes, 'Library Staff', ip_address, now_iso)
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+    with DB_LOCK:
+        conn = _get_conn()
+        try:
+            scans = conn.execute(
+                'SELECT event_type, notes, scanned_by, created_at FROM card_scan_logs WHERE membership_id=? ORDER BY id DESC LIMIT 10',
+                (card['id'],)
+            ).fetchall()
+        finally:
+            conn.close()
+
+    card['is_expired'] = is_expired
+    card['is_valid'] = valid
+    card['recent_scans'] = [dict(s) for s in scans]
+    return {'success': True, 'valid': valid, 'event_logged': ev, 'card': card}, 200
