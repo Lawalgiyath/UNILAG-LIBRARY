@@ -8,7 +8,7 @@ Python 3.6.9+ stdlib-only architecture:
   - Real-time Server-Sent Events (SSE) progress + token streaming
   - 6 Live Verified Tools:
       1. get_unilag_library_policy (Institutional KB)
-      2. search_accredited_journals (6,144+ Scopus, WoS & AJOL journals)
+      2. search_accredited_journals (6,144+ Scopus, SCImago SJR & AJOL journals)
       3. search_unilag_catalogue (Live UNILAG OPAC)
       4. search_unilag_repository (Live Public UNILAG DSpace 9 IR REST API)
       5. search_scholarly_papers (Live OpenAlex 250M+ works)
@@ -17,6 +17,7 @@ Python 3.6.9+ stdlib-only architecture:
 
 import concurrent.futures
 import datetime
+import difflib
 import html
 import json
 import os
@@ -201,8 +202,9 @@ KNOWLEDGE_BASE = [
         ],
         'content': (
             'The Where to Publish directory (journals-accredited.html) helps UNILAG scholars discover over '
-            '6,000 accredited journals indexed in Scopus, Web of Science, and AJOL by title, ISSN, faculty, '
-            'discipline, Quartile (Q1-Q4), CiteScore, and JIF. For academic integrity, Turnitin similarity '
+            '6,000 accredited journals indexed in Scopus, SCImago Journal & Country Rank (SJR at https://www.scimagojr.com/ '
+            'and https://www.scimagojr.com/journalrank.php), and AJOL by title, ISSN, faculty, '
+            'discipline, Quartile (Q1-Q4), CiteScore, and SJR. For academic integrity, Turnitin similarity '
             'checks are coordinated through Postgraduate School and Library Research Support (help.html#research). '
             'Always list affiliation consistently as "University of Lagos, Akoka, Lagos, Nigeria".'
         )
@@ -472,56 +474,83 @@ def tool_library_faq(topic, limit=4):
 
 def tool_search_accredited_journals(query, catalog_loader=None, faculty='', quartile='',
                                     open_access_only=False, limit=8):
-    """Search 6,144+ UNILAG-accredited Scopus, Web of Science & AJOL journals."""
+    """Search 6,144+ UNILAG-accredited Scopus, SCImago Journal Rank (SJR) & AJOL journals."""
     catalog = catalog_loader() if catalog_loader else _get_local_journal_catalog()
     if not catalog:
         return []
 
     tokens = _tokenize(query)
     pub_stop = set(['publish', 'publishing', 'journal', 'journals', 'paper', 'manuscript',
-                    'article', 'scopus', 'ajol', 'accredited', 'where', 'best', 'good',
+                    'article', 'scopus', 'scimago', 'sjr', 'ajol', 'accredited', 'where', 'best', 'good',
                     'high', 'impact', 'quartile', 'submit', 'research'])
     subject_tokens = [t for t in tokens if t not in pub_stop] or tokens
 
-    qlc = ' '.join(subject_tokens)
+    def _run_search(toks, fac_filter):
+        qlc_local = ' '.join(toks)
+        found = []
+        for j in catalog:
+            if fac_filter and fac_filter not in j.get('_fac_lc', str(j.get('faculty', '')).lower()):
+                continue
+            jq = str(j.get('quartile', '')).upper()
+            if q_filter and q_filter not in jq:
+                continue
+            if oa_only and not bool(j.get('openAccess')):
+                continue
+            blob = j.get('_search_blob', '')
+            title_lc = j.get('_title_lc', str(j.get('title', '')).lower())
+            if toks:
+                matched = sum(1 for t in toks if t in blob)
+                if matched == 0:
+                    continue
+                score = matched * 10
+                if qlc_local and qlc_local in title_lc:
+                    score += 25
+                for t in toks:
+                    if t in title_lc:
+                        score += 8
+            else:
+                score = 1
+            if 'INACTIVE' in jq or 'SUSPENDED' in jq:
+                score -= 20
+            elif 'Q1' in jq:
+                score += 6
+            elif 'Q2' in jq:
+                score += 4
+            try:
+                cs_val = float(j.get('citescore')) if j.get('citescore') is not None else 0.0
+            except Exception:
+                cs_val = 0.0
+            found.append((score, cs_val, j))
+        found.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        return found
+
     fac_lc = (faculty or '').strip().lower()
     q_filter = (quartile or '').strip().upper()
     oa_only = bool(open_access_only)
 
-    results = []
-    for j in catalog:
-        if fac_lc and fac_lc not in j.get('_fac_lc', str(j.get('faculty', '')).lower()):
-            continue
-        jq = str(j.get('quartile', '')).upper()
-        if q_filter and q_filter not in jq:
-            continue
-        if oa_only and not bool(j.get('openAccess')):
-            continue
-        blob = j.get('_search_blob', '')
-        title_lc = j.get('_title_lc', str(j.get('title', '')).lower())
-        if subject_tokens:
-            matched = sum(1 for t in subject_tokens if t in blob)
-            if matched == 0:
-                continue
-            score = matched * 10
-            if qlc and qlc in title_lc:
-                score += 25
-            for t in subject_tokens:
-                if t in title_lc:
-                    score += 8
-        else:
-            score = 1
-        if 'Q1' in jq:
-            score += 4
-        elif 'Q2' in jq:
-            score += 2
-        try:
-            cs_val = float(j.get('citescore')) if j.get('citescore') is not None else 0.0
-        except Exception:
-            cs_val = 0.0
-        results.append((score, cs_val, j))
-
-    results.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    results = _run_search(subject_tokens, fac_lc)
+    if not results and fac_lc:
+        results = _run_search(subject_tokens, '')
+    if not results and subject_tokens:
+        vocab = set()
+        for j in catalog:
+            for w in re.findall(r'[a-z]{4,}', j.get('_title_lc', '') + ' ' + j.get('_fac_lc', '')):
+                vocab.add(w)
+        vocab_list = sorted(vocab)
+        fixed = []
+        changed = False
+        for t in subject_tokens:
+            if t in vocab or len(t) < 4:
+                fixed.append(t)
+            else:
+                m = difflib.get_close_matches(t, vocab_list, n=1, cutoff=0.72)
+                if m:
+                    fixed.append(m[0])
+                    changed = True
+                else:
+                    fixed.append(t)
+        if changed:
+            results = _run_search(fixed, '')
     out = []
     for _, _, j in results[:limit]:
         out.append({
@@ -957,8 +986,8 @@ OPENAI_TOOLS = [
         'function': {
             'name': 'search_accredited_journals',
             'description': (
-                'Search UNILAG-accredited Scopus, Web of Science, and AJOL journals (6,144+ journals) '
-                'to advise researchers on where to publish manuscripts, including ISSN, publisher, Quartile (Q1-Q4), CiteScore, JIF, and Open Access.'
+                'Search UNILAG-accredited Scopus, SCImago Journal Rank (SJR - scimagojr.com), and AJOL journals (6,144+ journals) '
+                'to advise researchers on where to publish manuscripts, including ISSN, publisher, Quartile (Q1-Q4), CiteScore, SJR, and Open Access.'
             ),
             'parameters': {
                 'type': 'object',

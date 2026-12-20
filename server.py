@@ -10,6 +10,7 @@ import gzip
 import os
 import random
 import datetime
+import difflib
 import time
 import threading
 import ogbon_ai
@@ -22,9 +23,120 @@ DATA_FILE = os.path.join(DIRECTORY, 'data', 'bookings.json')
 CMS_FILE = os.path.join(DIRECTORY, 'data', 'cms_content.json')
 MESSAGES_FILE = os.path.join(DIRECTORY, 'data', 'contact_messages.json')
 _JOURNAL_CATALOG_CACHE = None
+_JOURNAL_VOCAB = set()
+_JOURNAL_VOCAB_LIST = []
+
+_JOURNAL_STOP_WORDS = set([
+    'journal', 'journals', 'international', 'african', 'of', 'the', 'and', 'in', 'for',
+    'on', 'to', 'a', 'an', 'with', 'from', 'by', 'review', 'studies', 'research',
+    'science', 'sciences', 'transactions', 'proceedings', 'quarterly', 'annual',
+    'bulletin', 'letters', 'archives', 'advances', 'current', 'applied', 'general',
+    'where', 'publish', 'accredited', 'scopus', 'sjr', 'scimago', 'ajol', 'doaj', 'best'
+])
+
+_JOURNAL_SYNONYMS = {
+    'psychology': ['psychological', 'psychiatry', 'behavioral', 'behavioural', 'neuropsychology', 'mental', 'cognitive', 'counseling', 'counselling', 'psychotherapy'],
+    'psychiatry': ['psychiatric', 'psychology', 'mental', 'behavioral', 'neuropsychiatry'],
+    'medicine': ['medical', 'clinical', 'health', 'biomedical', 'surgery', 'therapy'],
+    'nursing': ['nurse', 'midwifery', 'clinical', 'healthcare', 'patient'],
+    'pharmacy': ['pharmaceutical', 'pharmacology', 'drug', 'pharmacognosy', 'toxicology'],
+    'dentistry': ['dental', 'oral', 'orthodontics', 'periodontology'],
+    'engineering': ['engineer', 'mechanical', 'electrical', 'civil', 'chemical', 'industrial', 'systems'],
+    'computing': ['computer', 'software', 'informatics', 'algorithm', 'cybersecurity', 'ai', 'data', 'machine'],
+    'computer': ['computing', 'informatics', 'software', 'algorithm', 'cybersecurity', 'ai'],
+    'ai': ['artificial', 'intelligence', 'machine', 'learning', 'neural', 'computing'],
+    'law': ['legal', 'jurisprudence', 'justice', 'constitutional', 'legislation', 'rights', 'court'],
+    'economics': ['economic', 'econometrics', 'finance', 'monetary', 'development', 'macroeconomic'],
+    'finance': ['financial', 'banking', 'economics', 'accounting', 'investment'],
+    'accounting': ['accountancy', 'audit', 'finance', 'taxation', 'corporate'],
+    'business': ['management', 'commerce', 'marketing', 'entrepreneurship', 'strategy'],
+    'sociology': ['social', 'society', 'cultural', 'anthropology', 'community'],
+    'education': ['educational', 'pedagogy', 'teaching', 'curriculum', 'learning', 'school'],
+    'communication': ['media', 'journalism', 'broadcasting', 'mass', 'digital', 'public relations'],
+    'architecture': ['architectural', 'urban', 'planning', 'housing', 'building', 'design'],
+    'biology': ['biological', 'molecular', 'genetics', 'ecology', 'microbiology', 'biochemistry'],
+    'chemistry': ['chemical', 'organic', 'inorganic', 'analytical', 'materials'],
+    'physics': ['physical', 'quantum', 'optics', 'mechanics', 'astronomy'],
+    'mathematics': ['mathematical', 'statistics', 'algebra', 'analysis', 'probability'],
+    'history': ['historical', 'heritage', 'archaeology', 'colonial', 'archive'],
+    'literature': ['literary', 'english', 'language', 'linguistics', 'poetry', 'drama'],
+    'philosophy': ['philosophical', 'ethics', 'logic', 'metaphysics', 'epistemology'],
+    'agriculture': ['agricultural', 'agronomy', 'crop', 'soil', 'food', 'animal'],
+    'environment': ['environmental', 'climate', 'sustainability', 'ecology', 'pollution'],
+}
+
+def _normalize_journal_indexes(raw_idx, jif_val=''):
+    out = []
+    seen = set()
+    has_sjr_metric = 'sjr' in str(jif_val or '').lower()
+    src_list = raw_idx if isinstance(raw_idx, list) else []
+    for x in src_list:
+        tok = str(x or '').strip()
+        if not tok:
+            continue
+        if tok.upper() == 'WOS':
+            tok = 'SJR'
+        key = tok.upper()
+        if key not in seen:
+            seen.add(key)
+            out.append(tok)
+    if has_sjr_metric and 'SJR' not in seen:
+        out.append('SJR')
+    return out
+
+def _correct_journal_token(tok, vocab_list, vocab_set):
+    if not tok or len(tok) < 4 or tok.isdigit():
+        return tok, False
+    if tok in vocab_set:
+        return tok, False
+    # Fast prefix match for words like "psych" -> keep as-is if already substring
+    matches = difflib.get_close_matches(tok, vocab_list, n=3, cutoff=0.72)
+    if matches:
+        # Prefer matches starting with the same first letter
+        same_first = [m for m in matches if m[0] == tok[0]]
+        return (same_first[0] if same_first else matches[0]), True
+    return tok, False
+
+def _fetch_crossref_journals_fallback(query, limit=12):
+    try:
+        url = 'https://api.crossref.org/journals?' + urllib.parse.urlencode({
+            'query': query,
+            'rows': limit
+        })
+        req = urllib.request.Request(url, headers={'User-Agent': 'UNILAG-Library/1.0 (mailto:library@unilag.edu.ng)'})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode('utf-8'))
+            items = data.get('message', {}).get('items', [])
+            out = []
+            for it in items:
+                title = (it.get('title') or '').strip()
+                if not title:
+                    continue
+                issns = it.get('ISSN') or []
+                issn_str = ', '.join(issns[:2]) if issns else 'Verify ISSN'
+                pub = it.get('publisher') or 'International Scholarly Publisher'
+                out.append({
+                    'title': title,
+                    'issn': issn_str,
+                    'publisher': pub,
+                    'index': ['Crossref Registry'],
+                    'quartile': 'Verify on SCImago',
+                    'citescore': 'Check SJR',
+                    'jif': 'External Registry',
+                    'openAccess': 'Check journal website',
+                    'scope': 'Live result from Crossref global academic journal registry. Verify current Scopus/SCImago (SJR) status before submission.',
+                    'faculty': 'Multidisciplinary / Global Registry',
+                    'discipline': query.title(),
+                    'url': 'https://www.scimagojr.com/journalrank.php',
+                    'external_registry': True
+                })
+            return out
+    except Exception as e:
+        print("Crossref journals fallback note:", e)
+        return []
 
 def load_journal_catalog():
-    global _JOURNAL_CATALOG_CACHE
+    global _JOURNAL_CATALOG_CACHE, _JOURNAL_VOCAB, _JOURNAL_VOCAB_LIST
     if _JOURNAL_CATALOG_CACHE is not None:
         return _JOURNAL_CATALOG_CACHE
     catalog_path = os.path.join(DIRECTORY, 'data', 'accredited_journals_catalog.json')
@@ -33,8 +145,32 @@ def load_journal_catalog():
             with open(catalog_path, 'r', encoding='utf-8') as f:
                 raw = json.load(f)
             enriched = []
+            vocab = set()
             for j in raw:
                 item = dict(j)
+                norm_idx = _normalize_journal_indexes(item.get('index', []), item.get('jif', ''))
+                item['index'] = norm_idx
+                q_str = str(item.get('quartile', '') or '')
+                q_up = q_str.upper()
+                is_susp = ('INACTIVE' in q_up) or ('SUSPENDED' in q_up)
+                if 'Q1' in q_up:
+                    q_rank = 5
+                elif 'Q2' in q_up:
+                    q_rank = 4
+                elif 'Q3' in q_up:
+                    q_rank = 3
+                elif 'Q4' in q_up:
+                    q_rank = 2
+                elif is_susp:
+                    q_rank = 0
+                else:
+                    q_rank = 1
+                try:
+                    cs_num = float(str(item.get('citescore', '')).strip())
+                except Exception:
+                    cs_num = 0.0
+                sjr_match = re.search(r'sjr[:\s]*([0-9]+(?:\.[0-9]+)?)', str(item.get('jif', '') or ''), re.IGNORECASE)
+                sjr_num = float(sjr_match.group(1)) if sjr_match else 0.0
                 blob = ' '.join([
                     str(item.get('title', '')),
                     str(item.get('issn', '')),
@@ -42,15 +178,28 @@ def load_journal_catalog():
                     str(item.get('faculty', '')),
                     str(item.get('discipline', '')),
                     str(item.get('scope', '')),
-                    str(item.get('quartile', '')),
+                    q_str,
                     str(item.get('openAccess', '')),
-                    ' '.join(item.get('index', []) if isinstance(item.get('index'), list) else [])
+                    ' '.join(norm_idx)
                 ]).lower()
                 item['_search_blob'] = blob
                 item['_title_lc'] = str(item.get('title', '')).lower()
                 item['_fac_lc'] = f"{item.get('faculty', '')} {item.get('discipline', '')}".lower()
+                item['_is_suspended'] = is_susp
+                item['_q_rank'] = q_rank
+                item['_cs_num'] = cs_num
+                item['_sjr_num'] = sjr_num
                 enriched.append(item)
+                for w in re.findall(r'[a-z]{4,}', ' '.join([
+                    item['_title_lc'],
+                    item['_fac_lc'],
+                    str(item.get('scope', '')).lower(),
+                    str(item.get('publisher', '')).lower()
+                ])):
+                    vocab.add(w)
             _JOURNAL_CATALOG_CACHE = enriched
+            _JOURNAL_VOCAB = vocab
+            _JOURNAL_VOCAB_LIST = sorted(vocab)
             return _JOURNAL_CATALOG_CACHE
         except Exception as e:
             print("Error loading journal catalog:", e)
@@ -1027,44 +1176,140 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
             catalog = load_journal_catalog()
             fac_lc = faculty.lower()
-            tokens = [t for t in re.split(r'\s+', q) if t]
+            raw_tokens = [t for t in re.split(r'[^a-z0-9\-]+', q) if t]
+            meaningful_tokens = [t for t in raw_tokens if t not in ('in', 'of', 'the', 'and', 'for', 'on', 'to', 'a', 'an')] or raw_tokens
 
-            # Filter by faculty and index first
-            base_pool = []
-            for j in catalog:
-                matches_fac = fac_lc == 'all' or fac_lc in j['_fac_lc']
-                if not matches_fac:
-                    continue
-                idx_list = j.get('index', [])
-                if idx == 'Q1' and 'q1' not in str(j.get('quartile', '')).lower():
-                    continue
-                elif idx in ('SCOPUS', 'WOS', 'DOAJ', 'AJOL') and idx not in idx_list:
-                    continue
-                base_pool.append(j)
+            # Normalize legacy WOS filter param to SJR
+            if idx == 'WOS':
+                idx = 'SJR'
 
-            # Keyword matching (AND across tokens, fallback OR across tokens) + relevance ranking
-            if tokens:
-                and_hits = [j for j in base_pool if all(tok in j['_search_blob'] for tok in tokens)]
-                if and_hits:
-                    candidates = and_hits
-                    def score_and(j):
-                        title_hits = sum(1 for tok in tokens if tok in j['_title_lc'])
-                        exact_phrase = 1 if q in j['_title_lc'] else 0
-                        fac_hits = sum(1 for tok in tokens if tok in j['_fac_lc'])
-                        return (exact_phrase, title_hits, fac_hits)
-                    candidates.sort(key=score_and, reverse=True)
-                else:
-                    or_scored = []
-                    for j in base_pool:
-                        blob = j['_search_blob']
-                        hits = sum(1 for tok in tokens if tok in blob)
-                        if hits > 0:
-                            title_hits = sum(1 for tok in tokens if tok in j['_title_lc'])
-                            or_scored.append((hits, title_hits, j))
-                    or_scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
-                    candidates = [x[2] for x in or_scored]
+            def _filter_by_index(pool):
+                out = []
+                for j in pool:
+                    idx_list = [str(x).upper() for x in (j.get('index') or [])]
+                    if idx == 'Q1' and 'q1' not in str(j.get('quartile', '')).lower():
+                        continue
+                    elif idx == 'SJR' and ('SJR' not in idx_list and 'sjr' not in str(j.get('jif', '')).lower()):
+                        continue
+                    elif idx in ('SCOPUS', 'DOAJ', 'AJOL') and idx not in idx_list:
+                        continue
+                    out.append(j)
+                return out
+
+            def _match_and_rank(pool, toks, phrase_q, syn_toks=None):
+                syn_list = syn_toks or []
+                if not toks and not syn_list:
+                    ranked = sorted(
+                        pool,
+                        key=lambda j: (0 if j['_is_suspended'] else 1, j['_q_rank'], j['_cs_num'], j['_sjr_num']),
+                        reverse=True
+                    )
+                    return ranked
+
+                scored_and = []
+                scored_or = []
+                for j in pool:
+                    blob = j['_search_blob']
+                    t_lc = j['_title_lc']
+                    f_lc = j['_fac_lc']
+                    active_flag = 0 if j['_is_suspended'] else 1
+                    hits = sum(1 for tok in toks if tok in blob)
+                    if toks and hits == len(toks):
+                        exact_p = 1 if (phrase_q and phrase_q in t_lc) else 0
+                        t_hits = sum(1 for tok in toks if tok in t_lc)
+                        f_hits = sum(1 for tok in toks if tok in f_lc)
+                        scored_and.append(((active_flag, exact_p, t_hits, f_hits, j['_q_rank'], j['_cs_num'], j['_sjr_num']), j))
+                    elif hits > 0:
+                        t_hits = sum(1 for tok in toks if tok in t_lc)
+                        f_hits = sum(1 for tok in toks if tok in f_lc)
+                        scored_or.append(((active_flag, hits, t_hits, f_hits, j['_q_rank'], j['_cs_num'], j['_sjr_num']), j))
+                    elif syn_list:
+                        shits = sum(1 for st in syn_list if st in blob)
+                        if shits > 0:
+                            st_hits = sum(1 for st in syn_list if st in t_lc)
+                            scored_or.append(((active_flag, 0, st_hits, shits, j['_q_rank'], j['_cs_num'], j['_sjr_num']), j))
+
+                if scored_and:
+                    scored_and.sort(key=lambda x: x[0], reverse=True)
+                    return [x[1] for x in scored_and]
+                if scored_or:
+                    scored_or.sort(key=lambda x: x[0], reverse=True)
+                    return [x[1] for x in scored_or]
+                return []
+
+            all_idx_pool = _filter_by_index(catalog)
+            if fac_lc == 'all' or not fac_lc:
+                base_pool = all_idx_pool
             else:
-                candidates = base_pool
+                base_pool = [j for j in all_idx_pool if fac_lc in j['_fac_lc']]
+
+            # 1. Exact/substring multi-token search
+            candidates = _match_and_rank(base_pool, meaningful_tokens, q)
+            auto_broadened = False
+            typo_corrected = False
+            corrected_query = q
+
+            # 2. If 0 hits inside selected faculty, automatically broaden to ALL 19 faculties
+            if not candidates and meaningful_tokens and fac_lc not in ('', 'all'):
+                broad_hits = _match_and_rank(all_idx_pool, meaningful_tokens, q)
+                if broad_hits:
+                    candidates = broad_hits
+                    base_pool = all_idx_pool
+                    auto_broadened = True
+
+            # 3. Typo-tolerant fuzzy correction (e.g. "pschology" -> "psychology")
+            if not candidates and meaningful_tokens:
+                fixed_tokens = []
+                any_fixed = False
+                for tok in meaningful_tokens:
+                    if any(tok in j['_search_blob'] for j in all_idx_pool):
+                        fixed_tokens.append(tok)
+                    else:
+                        ft, changed = _correct_journal_token(tok, _JOURNAL_VOCAB_LIST, _JOURNAL_VOCAB)
+                        fixed_tokens.append(ft)
+                        if changed:
+                            any_fixed = True
+                if any_fixed:
+                    corrected_query = ' '.join(fixed_tokens)
+                    candidates = _match_and_rank(base_pool, fixed_tokens, corrected_query)
+                    if not candidates and fac_lc not in ('', 'all'):
+                        candidates = _match_and_rank(all_idx_pool, fixed_tokens, corrected_query)
+                        if candidates:
+                            auto_broadened = True
+                    if candidates:
+                        typo_corrected = True
+
+            # 4. Synonym / related-discipline expansion if still 0 hits
+            if not candidates and meaningful_tokens:
+                search_terms = corrected_query.split()
+                syns = []
+                for t in search_terms:
+                    syns.extend(_JOURNAL_SYNONYMS.get(t, []))
+                if syns:
+                    candidates = _match_and_rank(all_idx_pool, [], '', syn_toks=syns)
+                    if candidates and fac_lc not in ('', 'all'):
+                        auto_broadened = True
+
+            # 5. Live Crossref global journal registry fallback so ANY query returns verified venues
+            source_name = 'unilag_catalog'
+            if not candidates and q and len(q) >= 3:
+                live_q = corrected_query if typo_corrected else q
+                ext_items = _fetch_crossref_journals_fallback(live_q, limit=12)
+                if ext_items:
+                    source_name = 'crossref_live'
+                    self.send_json({
+                        'total': len(ext_items),
+                        'page': 1,
+                        'limit': limit,
+                        'total_pages': 1,
+                        'source': source_name,
+                        'auto_broadened': True if fac_lc not in ('', 'all') else False,
+                        'original_faculty': faculty,
+                        'typo_corrected': typo_corrected,
+                        'corrected_query': corrected_query if typo_corrected else '',
+                        'journals': ext_items
+                    })
+                    return
 
             total = len(candidates)
             start = (page - 1) * limit
@@ -1077,6 +1322,11 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 'page': page,
                 'limit': limit,
                 'total_pages': max(1, (total + limit - 1) // limit),
+                'source': source_name,
+                'auto_broadened': auto_broadened,
+                'original_faculty': faculty if auto_broadened else '',
+                'typo_corrected': typo_corrected,
+                'corrected_query': corrected_query if typo_corrected else '',
                 'journals': paginated
             })
             return

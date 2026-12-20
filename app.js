@@ -301,7 +301,7 @@
     { t: "Museum", k: "Page", u: "museum.html", d: "Over 123 artefacts, Akintunde Ojo Building." },
     { t: "Ori Olokun", k: "Artefact", u: "museum.html", d: "Abayomi Barber, plaster of Paris, 1973, 46cm." },
     { t: "Open Educational Resources", k: "Page", u: "oer.html", d: "OER across nineteen faculties." },
-    { t: "Where to Publish (Accredited Journals)", k: "Research", u: "journals-accredited.html", d: "Guide for lecturers and researchers to search Scopus, Web of Science, DOAJ, and AJOL journals." },
+    { t: "Where to Publish (Accredited Journals)", k: "Research", u: "journals-accredited.html", d: "Guide for lecturers and researchers to search Scopus, SCImago Journal Rank (SJR), DOAJ, and AJOL journals." },
     { t: "Subscribed Databases", k: "Page", u: "databases.html", d: "ScienceDirect, iG Publishing, Emerald, Research4life, HeinOnline, JSTOR, ProQuest, ASME, Brill, Springer Nature." },
     { t: "ScienceDirect", k: "Database", u: "databases.html#sciencedirect", d: "More than 15 million scientific articles, over 900,000 open access." },
     { t: "iG Publishing (iGLibrary)", k: "Database", u: "databases.html#igpublishing", d: "Over 150,000 multidisciplinary eBooks with IP and remote institutional credentials." },
