@@ -109,10 +109,11 @@ export default async function handler(req, res) {
 
   const idxPool = catalog.filter(j => {
     const idxUp = (j.index || []).map(x => x.toUpperCase());
-    if (index === 'Q1') return String(j.quartile || '').toUpperCase().includes('Q1');
+    const oaLc = String(j.openAccess || '').toLowerCase();
+    if (index === 'UNILAG') return true;
     if (index === 'SJR') return idxUp.includes('SJR') || String(j.jif || '').toLowerCase().includes('sjr');
+    if (index === 'OA' || index === 'DOAJ') return oaLc.includes('open access') || idxUp.includes('DOAJ');
     if (index === 'SCOPUS') return idxUp.includes('SCOPUS');
-    if (index === 'DOAJ') return idxUp.includes('DOAJ');
     if (index === 'AJOL') return idxUp.includes('AJOL');
     return true;
   });
@@ -189,6 +190,10 @@ export default async function handler(req, res) {
     delete clean._isSusp;
     delete clean._qRank;
     delete clean._csNum;
+    const rawU = String(clean.url || '').trim();
+    if (!rawU || rawU.toLowerCase().includes('scholar.google.com') || rawU.toLowerCase().includes('google.com/search')) {
+      clean.url = `https://library.unilag.edu.ng/api/journal-link?title=${encodeURIComponent(clean.title || '')}&publisher=${encodeURIComponent(clean.publisher || '')}`;
+    }
     return clean;
   });
 

@@ -312,10 +312,10 @@
             doctoral researchers to identify accredited, Scopus, SCImago Journal &amp; Country Rank (SJR), AJOL, and
             NUC-recognized publishing venues. Search any subject directly below without selecting a faculty first.
           </p>
-          <div class="mono" data-reveal style="color:var(--ink-50);display:flex;gap:22px;flex-wrap:wrap">
-            <span>Scopus &bull; SCImago (SJR) &bull; AJOL</span>
-            <span>6,144+ Accredited Journals</span>
-            <span>APC Waivers</span>
+            <div class="mono" data-reveal style="color:var(--ink-50);display:flex;gap:22px;flex-wrap:wrap">
+            <span>Scopus &bull; SCImago 2025 (SJR) &bull; AJOL</span>
+            <span>33,000+ Verified Journals</span>
+            <span>Direct Publisher Links</span>
           </div>
         </div>
       </div>
@@ -332,12 +332,12 @@
 
             <div class="j-filter-card" style="margin-top:14px;background:#fff">
               <div class="j-filter-title">Filter by Index</div>
-              <button class="j-pill-btn active" onclick="setIndexFilter('ALL', this)">All Accredited Venues</button>
+              <button class="j-pill-btn active" onclick="setIndexFilter('ALL', this)">All Accredited &amp; SCImago</button>
+              <button class="j-pill-btn" onclick="setIndexFilter('UNILAG', this)">UNILAG Faculty List</button>
               <button class="j-pill-btn" onclick="setIndexFilter('SCOPUS', this)">Scopus Indexed</button>
-              <button class="j-pill-btn" onclick="setIndexFilter('SJR', this)">SCImago Journal Rank (SJR)</button>
-              <button class="j-pill-btn" onclick="setIndexFilter('DOAJ', this)">DOAJ Open Access</button>
+              <button class="j-pill-btn" onclick="setIndexFilter('SJR', this)">SCImago 2025 (SJR)</button>
+              <button class="j-pill-btn" onclick="setIndexFilter('OA', this)">Open Access (OA)</button>
               <button class="j-pill-btn" onclick="setIndexFilter('AJOL', this)">African Journals (AJOL)</button>
-              <button class="j-pill-btn" onclick="setIndexFilter('Q1', this)">Top Quartile (Q1)</button>
             </div>
 
             <div class="j-filter-card" style="background:#fff">
@@ -1143,7 +1143,8 @@
         chips.push(`<span class="j-badge-tag" style="background:#F0FDF4;color:#166534;border:1px solid #BBF7D0;border-radius:99px;padding:4px 10px">Scope: All 19 Faculties</span>`);
       }
       if (activeIndexFilter && activeIndexFilter !== 'ALL') {
-        const lbl = activeIndexFilter === 'SJR' ? 'SCImago (SJR)' : activeIndexFilter;
+        const lblMap = { 'SJR': 'SCImago 2025 (SJR)', 'UNILAG': 'UNILAG Faculty List', 'OA': 'Open Access', 'SCOPUS': 'Scopus Indexed', 'AJOL': 'AJOL' };
+        const lbl = lblMap[activeIndexFilter] || activeIndexFilter;
         chips.push(`<button type="button" onclick="setIndexFilter('ALL', document.querySelector('.side-nav .j-filter-card:first-of-type .j-pill-btn'))" class="j-badge-tag" style="background:#0F4C81;color:#fff;border:0;border-radius:99px;padding:4px 10px;cursor:pointer">Index: ${escapeHtml(lbl)} &times;</button>`);
       }
       box.innerHTML = chips.join('');
@@ -1288,7 +1289,7 @@
         noticeBox.innerHTML = notes.join('');
       }
 
-      displayCount.textContent = `Showing ${(items.length ? (currentPage - 1) * limitPerPage + 1 : 0)}-${Math.min(currentPage * limitPerPage, total)} of ${total.toLocaleString()} verified journals (Scopus, SCImago SJR & AJOL)`;
+      displayCount.textContent = `Showing ${(items.length ? (currentPage - 1) * limitPerPage + 1 : 0)}-${Math.min(currentPage * limitPerPage, total)} of ${total.toLocaleString()} verified journals (UNILAG Accredited, SCImago 2025 & AJOL)`;
 
       if (!items.length) {
         const qVal = searchQuery;
@@ -1315,33 +1316,50 @@
         const rawIdx = Array.isArray(j.index) ? j.index.map(x => String(x).toUpperCase() === 'WOS' ? 'SJR' : x) : ['Accredited'];
         const uniqIdx = rawIdx.filter((v, i, a) => a.indexOf(v) === i);
         const indexList = uniqIdx.join(' &bull; ');
+        const rawUrl = String(j.url || '').trim();
+        const isDirectOfficial = rawUrl.startsWith('http') && !rawUrl.toLowerCase().includes('scholar.google.com') && !rawUrl.toLowerCase().includes('google.com/search');
+        const issnParam = (j.issn && !String(j.issn).toLowerCase().includes('indexed') && !String(j.issn).toLowerCase().includes('ajol')) ? String(j.issn).split(',')[0].trim() : '';
+        const officialUrl = isDirectOfficial
+          ? rawUrl
+          : (rawUrl.startsWith('/api/journal-link')
+            ? rawUrl
+            : `/api/journal-link?title=${encodeURIComponent(j.title || '')}&publisher=${encodeURIComponent(j.publisher || '')}${issnParam ? '&issn=' + encodeURIComponent(issnParam) : ''}`);
+        const scimagoProfileUrl = (j.scimago_url && j.scimago_url.startsWith('http'))
+          ? j.scimago_url
+          : 'https://www.scimagojr.com/journalrank.php';
+        const issnLabel = (j.issn && !String(j.issn).toLowerCase().includes('indexed')) ? ` &bull; ISSN: ${escapeHtml(j.issn)}` : '';
+        const extraMeta = [
+          j.h_index ? `H-index: ${escapeHtml(String(j.h_index))}` : '',
+          j.country ? escapeHtml(j.country) : ''
+        ].filter(Boolean).join(' &bull; ');
 
         return `
         <div class="journal-entry">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
             <div style="flex:1;min-width:min(100%,340px)">
               <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
-                <span class="j-badge-tag ${qTag}">${escapeHtml(String(j.quartile).startsWith('Q') ? 'Quartile ' + j.quartile : j.quartile)}</span>
+                <span class="j-badge-tag ${qTag}">${escapeHtml(String(j.quartile).startsWith('Q') ? 'Quartile ' + j.quartile : (j.quartile || 'SCImago 2025'))}</span>
                 <span class="j-badge-tag tag-index">${indexList}</span>
-                <span class="j-badge-tag tag-oa">${escapeHtml(String(j.openAccess || 'Open Access').split(' ')[0])} OA</span>
+                <span class="j-badge-tag tag-oa">${escapeHtml(String(j.openAccess || 'Check Website').split('/')[0].trim())}</span>
               </div>
               <h3 style="font-family:var(--serif);font-size:1.6rem;line-height:1.2;margin-bottom:6px">
-                <a href="${j.url || '#'}" target="_blank" rel="noopener noreferrer" style="color:var(--ink);text-decoration:none">
+                <a href="${escapeHtml(officialUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--ink);text-decoration:none">
                   ${escapeHtml(j.title)}
                 </a>
               </h3>
               <div class="mono" style="font-size:0.76rem;color:var(--ink-70);letter-spacing:0.04em">
-                Publisher: ${escapeHtml(j.publisher || 'Academic Publisher')} &bull; Faculty: ${escapeHtml(j.faculty || 'Multidisciplinary')}
+                Publisher: ${escapeHtml(j.publisher || 'Academic Publisher')}${issnLabel} &bull; Faculty: ${escapeHtml(j.faculty || 'Multidisciplinary')}
               </div>
             </div>
             <div style="text-align:right">
-              <div class="mono" style="font-size:1.15rem;font-weight:700;color:var(--oxblood)">CiteScore: ${escapeHtml(String(j.citescore || '-'))}</div>
-              <div class="mono" style="font-size:0.75rem;color:var(--ink-50)">${escapeHtml(String(j.jif || ''))}</div>
+              <div class="mono" style="font-size:1.08rem;font-weight:700;color:var(--oxblood)">${j.citescore && String(j.citescore) !== '-' && String(j.citescore) !== 'None' ? 'CiteScore: ' + escapeHtml(String(j.citescore)) : escapeHtml(String(j.jif || 'SCImago 2025'))}</div>
+              <div class="mono" style="font-size:0.75rem;color:var(--ink-50)">${j.citescore && String(j.citescore) !== '-' && String(j.citescore) !== 'None' ? escapeHtml(String(j.jif || '')) : extraMeta}</div>
+              ${j.citescore && String(j.citescore) !== '-' && extraMeta ? `<div class="mono" style="font-size:0.71rem;color:var(--ink-50);margin-top:2px">${extraMeta}</div>` : ''}
             </div>
           </div>
 
           <p style="font-size:0.92rem;color:var(--ink-70);line-height:1.6;margin:14px 0 12px 0;padding-top:12px;border-top:1px dashed var(--line)">
-            <strong>Aim &amp; Scope:</strong> ${escapeHtml(j.scope || 'Peer-reviewed scholarly journal recognized for faculty research and academic publication.')}
+            <strong>Aim &amp; Scope:</strong> ${escapeHtml(j.scope || 'Peer-reviewed scholarly journal indexed in SCImago 2025 / Scopus.')}
           </p>
 
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-top:14px">
@@ -1349,11 +1367,11 @@
               Publication Policy: ${escapeHtml(j.openAccess || 'Peer-Reviewed')}
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <a href="https://www.scimagojr.com/journalrank.php" target="_blank" rel="noopener noreferrer" class="btn btn--sm btn--ghost">
-                Verify on SCImago (SJR)
+              <a href="${escapeHtml(scimagoProfileUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn--sm btn--ghost">
+                SCImago 2025 Profile
               </a>
-              <a href="${j.url || '#'}" target="_blank" rel="noopener noreferrer" class="btn btn--sm btn--solid" data-hover>
-                Author Guide &amp; Submission &rarr;
+              <a href="${escapeHtml(officialUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn--sm btn--solid" data-hover>
+                Official Journal &amp; Submission &rarr;
               </a>
             </div>
           </div>

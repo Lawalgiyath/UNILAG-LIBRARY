@@ -553,6 +553,12 @@ def tool_search_accredited_journals(query, catalog_loader=None, faculty='', quar
             results = _run_search(fixed, '')
     out = []
     for _, _, j in results[:limit]:
+        raw_u = str(j.get('url', '') or '').strip()
+        if not raw_u or 'scholar.google.com' in raw_u.lower():
+            raw_u = 'https://library.unilag.edu.ng/api/journal-link?' + urllib.parse.urlencode({
+                'title': j.get('title', ''),
+                'publisher': j.get('publisher', '')
+            })
         out.append({
             'title': j.get('title', ''),
             'issn': j.get('issn', ''),
@@ -565,7 +571,7 @@ def tool_search_accredited_journals(query, catalog_loader=None, faculty='', quar
             'faculty': j.get('faculty', ''),
             'discipline': j.get('discipline', ''),
             'scope': str(j.get('scope', ''))[:160],
-            'url': j.get('url', '') or 'journals-accredited.html'
+            'url': raw_u
         })
     return out
 

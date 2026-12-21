@@ -25,6 +25,173 @@ MESSAGES_FILE = os.path.join(DIRECTORY, 'data', 'contact_messages.json')
 _JOURNAL_CATALOG_CACHE = None
 _JOURNAL_VOCAB = set()
 _JOURNAL_VOCAB_LIST = []
+_JOURNAL_URL_CACHE = None
+_JOURNAL_URL_CACHE_LOCK = threading.Lock()
+JOURNAL_URL_CACHE_FILE = os.path.join(DIRECTORY, 'data', 'journal_urls_cache.json')
+
+def _norm_journal_title_key(s):
+    s = str(s or '').lower().strip()
+    s = re.sub(r'&', ' and ', s)
+    s = re.sub(r'[^a-z0-9]+', ' ', s)
+    return re.sub(r'\s+', ' ', s).strip()
+
+def _is_real_journal_url(u):
+    u = str(u or '').strip()
+    if not (u.startswith('http://') or u.startswith('https://')):
+        return False
+    low = u.lower()
+    if 'scholar.google.com' in low or 'google.com/search' in low:
+        return False
+    return True
+
+def _upgrade_publisher_https(u):
+    u = str(u or '').strip()
+    for dom in (
+        'iopscience.iop.org', 'www.annualreviews.org', 'www.tandfonline.com',
+        'link.springer.com', 'www.springer.com', 'www.journals.elsevier.com',
+        'www.sciencedirect.com', 'onlinelibrary.wiley.com', 'journals.sagepub.com',
+        'academic.oup.com', 'www.cambridge.org', 'www.nature.com', 'www.mdpi.com',
+        'www.frontiersin.org', 'ieeexplore.ieee.org', 'dl.acm.org', 'www.pnas.org',
+        'www.science.org', 'www.cell.com', 'journals.plos.org', 'www.thelancet.com',
+        'www.bmj.com', 'jamanetwork.com', 'pubs.acs.org', 'pubs.rsc.org'
+    ):
+        if u.lower().startswith('http://' + dom):
+            return 'https://' + u[7:]
+    return u
+
+def _load_journal_url_cache():
+    global _JOURNAL_URL_CACHE
+    with _JOURNAL_URL_CACHE_LOCK:
+        if _JOURNAL_URL_CACHE is not None:
+            return _JOURNAL_URL_CACHE
+        _JOURNAL_URL_CACHE = {}
+        if os.path.exists(JOURNAL_URL_CACHE_FILE):
+            try:
+                with open(JOURNAL_URL_CACHE_FILE, 'r', encoding='utf-8') as f:
+                    raw = json.load(f)
+                if isinstance(raw, dict):
+                    _JOURNAL_URL_CACHE = raw
+            except Exception as e:
+                print('Error loading journal URL cache:', e)
+        return _JOURNAL_URL_CACHE
+
+def _save_journal_url_entry(key, url_val, issn_val=''):
+    cache = _load_journal_url_cache()
+    with _JOURNAL_URL_CACHE_LOCK:
+        cache[key] = {'url': url_val, 'issn': issn_val}
+        try:
+            os.makedirs(os.path.dirname(JOURNAL_URL_CACHE_FILE), exist_ok=True)
+            with open(JOURNAL_URL_CACHE_FILE, 'w', encoding='utf-8') as f:
+                json.dump(cache, f, ensure_ascii=False)
+        except Exception as e:
+            print('Error saving journal URL cache:', e)
+
+def _resolve_official_journal_url(title, publisher='', issn=''):
+    """Resolve real official journal homepage via cache -> OpenAlex ISSN -> OpenAlex Search -> DOAJ -> SCImago profile."""
+    clean_title = str(title or '').strip()
+    clean_issn = ''
+    if issn:
+        m_i = re.search(r'\b([0-9]{4}-?[0-9]{3}[0-9Xx])\b', str(issn))
+        if m_i:
+            raw_i = m_i.group(1).replace('-', '').upper()
+            clean_issn = raw_i[:4] + '-' + raw_i[4:]
+    if not clean_title and not clean_issn:
+        return 'https://www.scimagojr.com/journalrank.php', ''
+    key = _norm_journal_title_key(clean_title) if clean_title else ('issn_' + clean_issn)
+    cache = _load_journal_url_cache()
+    hit = cache.get(key)
+    if isinstance(hit, dict) and _is_real_journal_url(hit.get('url')):
+        return hit['url'], str(hit.get('issn') or clean_issn)
+
+    # 1. Check in-memory catalog directly if already resolved
+    fallback_scimago_url = 'https://www.scimagojr.com/journalrank.php'
+    if _JOURNAL_CATALOG_CACHE:
+        for j in _JOURNAL_CATALOG_CACHE:
+            if (clean_title and _norm_journal_title_key(j.get('title')) == key) or (clean_issn and clean_issn in str(j.get('issn', ''))):
+                if j.get('scimago_url') and str(j.get('scimago_url')).startswith('http'):
+                    fallback_scimago_url = j['scimago_url']
+                if _is_real_journal_url(j.get('url')):
+                    u = _upgrade_publisher_https(j['url'])
+                    _save_journal_url_entry(key, u, str(j.get('issn') or clean_issn))
+                    return u, str(j.get('issn') or clean_issn)
+                if not clean_issn:
+                    m_i2 = re.search(r'\b([0-9]{4}-?[0-9]{3}[0-9Xx])\b', str(j.get('issn', '')))
+                    if m_i2:
+                        raw_i2 = m_i2.group(1).replace('-', '').upper()
+                        clean_issn = raw_i2[:4] + '-' + raw_i2[4:]
+                break
+
+    # 2. Exact ISSN lookup on OpenAlex (99% accurate, super fast!)
+    if clean_issn:
+        try:
+            oa_issn_url = 'https://api.openalex.org/sources/issn:' + urllib.parse.quote(clean_issn) + '?mailto=library@unilag.edu.ng'
+            req = urllib.request.Request(oa_issn_url, headers={'User-Agent': 'UNILAG-Library/1.0 (mailto:library@unilag.edu.ng)'})
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                src = json.loads(resp.read().decode('utf-8'))
+            hp = _upgrade_publisher_https(src.get('homepage_url') or '')
+            if _is_real_journal_url(hp):
+                _save_journal_url_entry(key, hp, clean_issn)
+                return hp, clean_issn
+        except Exception as e:
+            print('OpenAlex ISSN lookup note:', e)
+
+    # 3. OpenAlex Sources API title search (no auth required for search)
+    if clean_title:
+        try:
+            oa_url = 'https://api.openalex.org/sources?' + urllib.parse.urlencode({
+                'search': clean_title,
+                'per-page': '5',
+                'mailto': 'library@unilag.edu.ng'
+            })
+            req = urllib.request.Request(oa_url, headers={'User-Agent': 'UNILAG-Library/1.0 (mailto:library@unilag.edu.ng)'})
+            with urllib.request.urlopen(req, timeout=7) as resp:
+                results = (json.loads(resp.read().decode('utf-8')).get('results') or [])
+            best_url = ''
+            best_issn = clean_issn
+            for src in results:
+                hp = _upgrade_publisher_https(src.get('homepage_url') or '')
+                if not _is_real_journal_url(hp):
+                    continue
+                cand_key = _norm_journal_title_key(src.get('display_name') or '')
+                if cand_key == key:
+                    best_url = hp
+                    best_issn = str(src.get('issn_l') or clean_issn)
+                    break
+                if not best_url and (key in cand_key or cand_key in key):
+                    best_url = hp
+                    best_issn = str(src.get('issn_l') or clean_issn)
+            if not best_url:
+                for src in results:
+                    hp = _upgrade_publisher_https(src.get('homepage_url') or '')
+                    if _is_real_journal_url(hp):
+                        best_url = hp
+                        best_issn = str(src.get('issn_l') or clean_issn)
+                        break
+            if best_url:
+                _save_journal_url_entry(key, best_url, best_issn)
+                return best_url, best_issn
+        except Exception as e:
+            print('OpenAlex journal link lookup note:', e)
+
+    # 4. Live DOAJ lookup for Open Access journals
+    if clean_title:
+        try:
+            doaj_url = 'https://doaj.org/api/search/journals/' + urllib.parse.quote(clean_title) + '?pageSize=3'
+            req = urllib.request.Request(doaj_url, headers={'User-Agent': 'UNILAG-Library/1.0'})
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                results = (json.loads(resp.read().decode('utf-8')).get('results') or [])
+            for r in results:
+                bj = r.get('bibjson') or {}
+                ref_u = _upgrade_publisher_https(((bj.get('ref') or {}).get('journal')) or '')
+                if _is_real_journal_url(ref_u):
+                    issn_out = str(bj.get('pissn') or bj.get('eissn') or clean_issn)
+                    _save_journal_url_entry(key, ref_u, issn_out)
+                    return ref_u, issn_out
+        except Exception as e:
+            print('DOAJ journal link lookup note:', e)
+
+    # 5. Safe fallback to exact SCImago 2025 journal profile page (NEVER Google Scholar)
+    return fallback_scimago_url, clean_issn
 
 _JOURNAL_STOP_WORDS = set([
     'journal', 'journals', 'international', 'african', 'of', 'the', 'and', 'in', 'for',
@@ -135,75 +302,134 @@ def _fetch_crossref_journals_fallback(query, limit=12):
         print("Crossref journals fallback note:", e)
         return []
 
+def _index_journal_entry(item, vocab, is_unilag=True):
+    norm_idx = _normalize_journal_indexes(item.get('index', []), item.get('jif', ''))
+    item['index'] = norm_idx
+    item['_is_unilag'] = bool(is_unilag)
+    q_str = str(item.get('quartile', '') or '')
+    q_up = q_str.upper()
+    is_susp = ('INACTIVE' in q_up) or ('SUSPENDED' in q_up)
+    if 'Q1' in q_up:
+        q_rank = 5
+    elif 'Q2' in q_up:
+        q_rank = 4
+    elif 'Q3' in q_up:
+        q_rank = 3
+    elif 'Q4' in q_up:
+        q_rank = 2
+    elif is_susp:
+        q_rank = 0
+    else:
+        q_rank = 1
+    try:
+        cs_num = float(str(item.get('citescore', '')).strip())
+    except Exception:
+        cs_num = 0.0
+    sjr_match = re.search(r'sjr[:\s]*([0-9]+(?:\.[0-9]+)?)', str(item.get('jif', '') or ''), re.IGNORECASE)
+    sjr_num = float(sjr_match.group(1)) if sjr_match else float(item.get('sjr_score') or 0.0)
+    blob = ' '.join([
+        str(item.get('title', '')),
+        str(item.get('issn', '')),
+        str(item.get('publisher', '')),
+        str(item.get('faculty', '')),
+        str(item.get('discipline', '')),
+        str(item.get('scope', '')),
+        str(item.get('scimago_categories', '')),
+        str(item.get('scimago_areas', '')),
+        str(item.get('country', '')),
+        q_str,
+        str(item.get('openAccess', '')),
+        ' '.join(norm_idx)
+    ]).lower()
+    item['_search_blob'] = blob
+    item['_title_lc'] = str(item.get('title', '')).lower()
+    item['_fac_lc'] = f"{item.get('faculty', '')} {item.get('discipline', '')} {item.get('scimago_areas', '')}".lower()
+    item['_is_suspended'] = is_susp
+    item['_q_rank'] = q_rank
+    item['_cs_num'] = cs_num
+    item['_sjr_num'] = sjr_num
+    if is_unilag:
+        for w in re.findall(r'[a-z]{4,}', item['_title_lc'] + ' ' + item['_fac_lc']):
+            vocab.add(w)
+    else:
+        for w in re.findall(r'[a-z]{5,}', item['_title_lc']):
+            vocab.add(w)
+    return item
+
 def load_journal_catalog():
     global _JOURNAL_CATALOG_CACHE, _JOURNAL_VOCAB, _JOURNAL_VOCAB_LIST
     if _JOURNAL_CATALOG_CACHE is not None:
         return _JOURNAL_CATALOG_CACHE
     catalog_path = os.path.join(DIRECTORY, 'data', 'accredited_journals_catalog.json')
+    scimago_path = os.path.join(DIRECTORY, 'data', 'scimago_2025.json')
+    enriched = []
+    vocab = set()
+    seen_titles = set()
+    seen_sids = set()
+
     if os.path.exists(catalog_path):
         try:
             with open(catalog_path, 'r', encoding='utf-8') as f:
                 raw = json.load(f)
-            enriched = []
-            vocab = set()
             for j in raw:
-                item = dict(j)
-                norm_idx = _normalize_journal_indexes(item.get('index', []), item.get('jif', ''))
-                item['index'] = norm_idx
-                q_str = str(item.get('quartile', '') or '')
-                q_up = q_str.upper()
-                is_susp = ('INACTIVE' in q_up) or ('SUSPENDED' in q_up)
-                if 'Q1' in q_up:
-                    q_rank = 5
-                elif 'Q2' in q_up:
-                    q_rank = 4
-                elif 'Q3' in q_up:
-                    q_rank = 3
-                elif 'Q4' in q_up:
-                    q_rank = 2
-                elif is_susp:
-                    q_rank = 0
-                else:
-                    q_rank = 1
-                try:
-                    cs_num = float(str(item.get('citescore', '')).strip())
-                except Exception:
-                    cs_num = 0.0
-                sjr_match = re.search(r'sjr[:\s]*([0-9]+(?:\.[0-9]+)?)', str(item.get('jif', '') or ''), re.IGNORECASE)
-                sjr_num = float(sjr_match.group(1)) if sjr_match else 0.0
-                blob = ' '.join([
-                    str(item.get('title', '')),
-                    str(item.get('issn', '')),
-                    str(item.get('publisher', '')),
-                    str(item.get('faculty', '')),
-                    str(item.get('discipline', '')),
-                    str(item.get('scope', '')),
-                    q_str,
-                    str(item.get('openAccess', '')),
-                    ' '.join(norm_idx)
-                ]).lower()
-                item['_search_blob'] = blob
-                item['_title_lc'] = str(item.get('title', '')).lower()
-                item['_fac_lc'] = f"{item.get('faculty', '')} {item.get('discipline', '')}".lower()
-                item['_is_suspended'] = is_susp
-                item['_q_rank'] = q_rank
-                item['_cs_num'] = cs_num
-                item['_sjr_num'] = sjr_num
+                item = _index_journal_entry(dict(j), vocab, is_unilag=True)
                 enriched.append(item)
-                for w in re.findall(r'[a-z]{4,}', ' '.join([
-                    item['_title_lc'],
-                    item['_fac_lc'],
-                    str(item.get('scope', '')).lower(),
-                    str(item.get('publisher', '')).lower()
-                ])):
-                    vocab.add(w)
-            _JOURNAL_CATALOG_CACHE = enriched
-            _JOURNAL_VOCAB = vocab
-            _JOURNAL_VOCAB_LIST = sorted(vocab)
-            return _JOURNAL_CATALOG_CACHE
+                seen_titles.add(_norm_journal_title_key(item.get('title')))
+                if item.get('scimago_id'):
+                    seen_sids.add(str(item.get('scimago_id')))
         except Exception as e:
             print("Error loading journal catalog:", e)
-    return []
+
+    # Merge full official SCImago 2025 CSV index (32,193 sources)
+    if os.path.exists(scimago_path):
+        try:
+            with open(scimago_path, 'r', encoding='utf-8') as f:
+                sc_raw = json.load(f)
+            for r in sc_raw:
+                sid = str(r.get('sid') or '').strip()
+                t = str(r.get('t') or '').strip()
+                if not t:
+                    continue
+                tk = _norm_journal_title_key(t)
+                if (sid and sid in seen_sids) or (tk in seen_titles):
+                    continue
+                sjr_val = r.get('sjr')
+                c2_val = r.get('c2')
+                cats = str(r.get('cat') or '')
+                areas = str(r.get('ar') or '')
+                sc_item = {
+                    'title': t,
+                    'issn': str(r.get('i') or ''),
+                    'publisher': str(r.get('p') or 'SCImago Indexed Publisher'),
+                    'index': ['SCOPUS', 'SJR', 'SCImago 2025'],
+                    'quartile': str(r.get('q') or 'SCImago 2025'),
+                    'citescore': str(c2_val) if c2_val is not None else '-',
+                    'jif': ('SJR: ' + str(sjr_val)) if sjr_val is not None else 'SCImago 2025',
+                    'sjr_score': float(sjr_val) if sjr_val is not None else 0.0,
+                    'h_index': int(r.get('h') or 0),
+                    'country': str(r.get('co') or ''),
+                    'openAccess': str(r.get('oa') or 'Subscription / Hybrid'),
+                    'scope': ('SCImago 2025 Categories: ' + cats) if cats else ('SCImago 2025 Areas: ' + areas),
+                    'faculty': areas or 'Multidisciplinary',
+                    'discipline': areas or 'Multidisciplinary',
+                    'scimago_id': sid,
+                    'scimago_url': f'https://www.scimagojr.com/journalsearch.php?q={sid}&tip=sid' if sid else 'https://www.scimagojr.com/journalrank.php',
+                    'scimago_categories': cats,
+                    'scimago_areas': areas,
+                    'url': '',
+                }
+                enriched.append(_index_journal_entry(sc_item, vocab, is_unilag=False))
+                seen_titles.add(tk)
+                if sid:
+                    seen_sids.add(sid)
+        except Exception as e:
+            print("Error loading SCImago 2025 index:", e)
+
+    _JOURNAL_CATALOG_CACHE = enriched
+    _JOURNAL_VOCAB = vocab
+    _JOURNAL_VOCAB_LIST = sorted(vocab)
+    print("Loaded unified journal index: {0} total journals ({1} vocab tokens)".format(len(enriched), len(vocab)))
+    return _JOURNAL_CATALOG_CACHE
 
 def load_messages():
     if os.path.exists(MESSAGES_FILE):
@@ -1187,9 +1413,14 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 out = []
                 for j in pool:
                     idx_list = [str(x).upper() for x in (j.get('index') or [])]
-                    if idx == 'Q1' and 'q1' not in str(j.get('quartile', '')).lower():
+                    oa_lc = str(j.get('openAccess', '')).lower()
+                    if idx == 'UNILAG' and not j.get('_is_unilag'):
+                        continue
+                    elif idx == 'Q1' and 'q1' not in str(j.get('quartile', '')).lower():
                         continue
                     elif idx == 'SJR' and ('SJR' not in idx_list and 'sjr' not in str(j.get('jif', '')).lower()):
+                        continue
+                    elif idx == 'OA' and ('open access' not in oa_lc and 'DOAJ' not in idx_list):
                         continue
                     elif idx in ('SCOPUS', 'DOAJ', 'AJOL') and idx not in idx_list:
                         continue
@@ -1201,7 +1432,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 if not toks and not syn_list:
                     ranked = sorted(
                         pool,
-                        key=lambda j: (0 if j['_is_suspended'] else 1, j['_q_rank'], j['_cs_num'], j['_sjr_num']),
+                        key=lambda j: (0 if j['_is_suspended'] else 1, 1 if j.get('_is_unilag') else 0, j['_q_rank'], j['_sjr_num'], j['_cs_num']),
                         reverse=True
                     )
                     return ranked
@@ -1213,21 +1444,22 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                     t_lc = j['_title_lc']
                     f_lc = j['_fac_lc']
                     active_flag = 0 if j['_is_suspended'] else 1
+                    unilag_flag = 1 if j.get('_is_unilag') else 0
                     hits = sum(1 for tok in toks if tok in blob)
                     if toks and hits == len(toks):
                         exact_p = 1 if (phrase_q and phrase_q in t_lc) else 0
                         t_hits = sum(1 for tok in toks if tok in t_lc)
                         f_hits = sum(1 for tok in toks if tok in f_lc)
-                        scored_and.append(((active_flag, exact_p, t_hits, f_hits, j['_q_rank'], j['_cs_num'], j['_sjr_num']), j))
+                        scored_and.append(((active_flag, exact_p, t_hits, unilag_flag, f_hits, j['_q_rank'], j['_sjr_num'], j['_cs_num']), j))
                     elif hits > 0:
                         t_hits = sum(1 for tok in toks if tok in t_lc)
                         f_hits = sum(1 for tok in toks if tok in f_lc)
-                        scored_or.append(((active_flag, hits, t_hits, f_hits, j['_q_rank'], j['_cs_num'], j['_sjr_num']), j))
+                        scored_or.append(((active_flag, hits, t_hits, unilag_flag, f_hits, j['_q_rank'], j['_sjr_num'], j['_cs_num']), j))
                     elif syn_list:
                         shits = sum(1 for st in syn_list if st in blob)
                         if shits > 0:
                             st_hits = sum(1 for st in syn_list if st in t_lc)
-                            scored_or.append(((active_flag, 0, st_hits, shits, j['_q_rank'], j['_cs_num'], j['_sjr_num']), j))
+                            scored_or.append(((active_flag, 0, st_hits, unilag_flag, shits, j['_q_rank'], j['_sjr_num'], j['_cs_num']), j))
 
                 if scored_and:
                     scored_and.sort(key=lambda x: x[0], reverse=True)
@@ -1313,10 +1545,29 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
             total = len(candidates)
             start = (page - 1) * limit
-            paginated = [
-                {k: v for k, v in j.items() if not k.startswith('_')}
-                for j in candidates[start:start + limit]
-            ]
+            url_cache = _load_journal_url_cache()
+            paginated = []
+            for j in candidates[start:start + limit]:
+                clean_j = {k: v for k, v in j.items() if not k.startswith('_')}
+                cur_u = str(clean_j.get('url') or '').strip()
+                if not _is_real_journal_url(cur_u):
+                    t_key = _norm_journal_title_key(clean_j.get('title'))
+                    cached = url_cache.get(t_key)
+                    if isinstance(cached, dict) and _is_real_journal_url(cached.get('url')):
+                        clean_j['url'] = cached['url']
+                        if cached.get('issn') and 'indexed' in str(clean_j.get('issn', '')).lower():
+                            clean_j['issn'] = cached['issn']
+                    else:
+                        first_issn = ''
+                        m_fi = re.search(r'\b([0-9]{4}-?[0-9]{3}[0-9Xx])\b', str(clean_j.get('issn', '')))
+                        if m_fi:
+                            raw_fi = m_fi.group(1).replace('-', '').upper()
+                            first_issn = raw_fi[:4] + '-' + raw_fi[4:]
+                        q_params = {'title': clean_j.get('title', ''), 'publisher': clean_j.get('publisher', '')}
+                        if first_issn:
+                            q_params['issn'] = first_issn
+                        clean_j['url'] = '/api/journal-link?' + urllib.parse.urlencode(q_params)
+                paginated.append(clean_j)
             self.send_json({
                 'total': total,
                 'page': page,
@@ -1329,6 +1580,19 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 'corrected_query': corrected_query if typo_corrected else '',
                 'journals': paginated
             })
+            return
+
+        # 10B. SMART OFFICIAL JOURNAL HOMEPAGE / AUTHOR GUIDE REDIRECT (NEVER GOOGLE SCHOLAR)
+        elif parsed.path == '/api/journal-link':
+            params = urllib.parse.parse_qs(parsed.query)
+            j_title = params.get('title', [''])[0].strip()
+            j_pub = params.get('publisher', [''])[0].strip()
+            j_issn = params.get('issn', [''])[0].strip()
+            target_url, _issn = _resolve_official_journal_url(j_title, j_pub, j_issn)
+            self.send_response(302)
+            self.send_header('Location', target_url)
+            self.send_header('Cache-Control', 'public, max-age=86400')
+            self.end_headers()
             return
 
         # 11. FACULTY JOURNALS SUMMARY (GET, sanitized - no raw spreadsheet files exposed)
